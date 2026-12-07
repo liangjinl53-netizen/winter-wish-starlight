@@ -14,7 +14,7 @@
  class Soundtrack{
   constructor(tree,sky,score,onError){
    this.tracks={tree,sky};this.score=score;this.onError=onError;this.enabled=true;this.started=false;this.scene='tree';this.generation=0;this.context=null;this.nodes={};this.lockedAt=null;this.visualClock=null;this.lastScene=0;this.stalledAt=null;this.audioUnavailable=false;
-   for(const [key,el] of Object.entries(this.tracks)){el.loop=true;el.playsInline=true;el.addEventListener('error',()=>{if(this.started&&this.scene===key){this.audioUnavailable=true;this.state();this.onError?.('音乐还未载入，轻触音乐按钮可以重试。');}});}
+   for(const [key,el] of Object.entries(this.tracks)){el.loop=true;el.playsInline=true;el.addEventListener('playing',()=>{if(this.started&&this.scene===key){this.audioUnavailable=false;this.state();}});el.addEventListener('error',()=>{if(this.started&&this.scene===key){this.audioUnavailable=true;this.state();this.onError?.('音乐还未载入，轻触音乐按钮可以重试。');}});}
    document.addEventListener('visibilitychange',()=>{
     if(document.hidden){this.hiddenAt=performance.now();this.wasPlaying=this.started;Object.values(this.tracks).forEach(el=>el.pause());}
     else if(this.wasPlaying){const hiddenFor=performance.now()-this.hiddenAt;if(this.lockedAt!==null)this.lockedAt+=hiddenFor;if(this.visualClock)this.visualClock.at+=hiddenFor;this.context?.resume().catch(()=>{});this.tracks[this.scene].play().catch(()=>{this.audioUnavailable=true;this.state();});this.wasPlaying=false;}
@@ -30,7 +30,7 @@
   }
   level(key,value,duration=0){const node=this.nodes[key];if(node){const at=this.context.currentTime;node.gain.cancelScheduledValues(at);node.gain.setValueAtTime(node.gain.value,at);node.gain.linearRampToValueAtTime(value,at+duration);}else this.tracks[key].volume=value*(this.enabled?.68:0);}
   state(){document.body.dataset.music=this.enabled?(this.audioUnavailable?'waiting':'on'):'off';document.body.dataset.musicScene=this.scene;const retry=this.enabled&&this.audioUnavailable,label=document.querySelector?.('#sound-label'),button=document.querySelector?.('#sound');if(label)label.textContent=retry?'音乐重试':(this.enabled?'音乐开':'音乐关');if(button){const name=retry?'重试音乐':(this.enabled?'关闭音乐':'开启音乐');button.setAttribute('aria-label',name);button.setAttribute('aria-pressed',String(this.enabled));button.title=name;}}
-  rewind(key){const audio=this.tracks[key];audio.pause();audio.load();}
+  rewind(key){const audio=this.tracks[key];audio.pause();if(audio.currentTime>.01||audio.error)audio.load();}
   async start(){
    const resume=this.unlock();this.scene='tree';this.tracks.sky.pause();this.level('tree',0);
    const ok=await bounded(Promise.all([resume,this.tracks.tree.play()]));
