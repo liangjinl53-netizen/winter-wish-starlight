@@ -5,3 +5,8 @@ CC0 授权：https://polyhaven.com/license
 网页通过 WebGL 对实拍素材做夜景照明并叠加程序极光、星空、飘雪与流星。
 入场音乐：用户提供的 3.mp3 原始文件，从 0 秒起播；重要事件按谱面重音同步。
 彩蛋音乐：用户提供的邓紫棋 1.mp3，沿用先前选定的 23 秒人声段，MP3 帧复制无损切入。
+
+V14 月面：NASA LRO / Scientific Visualization Studio CGI Moon Kit
+https://svs.gsfc.nasa.gov/4720
+原始纹理：https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_poles_1k.jpg
+最新 3.mp3 保留原始字节；完整成树对齐音频12.2717秒的加强拍。

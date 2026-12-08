@@ -15,7 +15,7 @@
   const palettes=[[1,.79,.42],[1,.54,.69],[.37,.83,1],[.70,.48,1],[.28,1,.78],[1,.94,.76],[1,.42,.33]];
   const particleData=[],particleCount=innerWidth<700?28000:42000;
   function add(x,y,z,type=0){
-   const a=random()*TAU,r=32+random()*50,lat=random()<.65?(Math.sin(a*1.4)*.24+(random()+random()-1)*.23):(random()-.5)*Math.PI;
+   const a=random()*TAU,r=32+random()*50,lat=random()<.30?(Math.sin(a)*.65+(random()+random()-1)*.18):Math.asin(random()*2.-1.);
    const color=palettes[type===1?Math.floor(random()*palettes.length):random()<.43?0:Math.floor(random()*palettes.length)];
    particleData.push(x,y,z,random()*TAU,random(),random(),type,
     Math.cos(lat)*Math.sin(a)*r,Math.sin(lat)*r,-Math.cos(lat)*Math.cos(a)*r,
@@ -45,7 +45,7 @@
    void main(){float phase=aSeed.x+uIntro*1.85;float radius=.72+aSeed.z*3.8;
     float flow=fract(aSeed.y+uIntro*.22);vec3 vortex=uStar+vec3(cos(phase+flow*6.28)*radius,sin(phase+flow*6.28)*radius,flow*24.-14.);
     float height=clamp((aTarget.y+3.2)/7.9,0.,1.);float ribbon=step(.5,aSeed.w)*(1.-step(1.5,aSeed.w));
-    float formed=uReduced>.5?1.:ease((uIntro-6.15-height*3.2-aSeed.y*.3)/2.2);
+    float formed=uReduced>.5?1.:ease((uIntro-6.15-height*3.2-aSeed.y*.3)/2.69);
     formed=mix(formed,uReduced>.5?1.:ease((uIntro-4.8-height*5.5)/.55),ribbon);
     float spread=ease((uIntro-4.8)/1.35),dustRadius=1.0+aSeed.z*4.6;
     vec3 dust=vec3(cos(phase*.45)*dustRadius,-3.55+aSeed.y*.30,sin(phase*.45)*dustRadius);
@@ -61,15 +61,15 @@
     vAlpha*=mix(1.,smoothstep(-3.8,-2.8,aSky.y),uSky);
     vec3 rose=mix(vec3(1.,.47,.68),vec3(.97,.85,1.),aSeed.y);rose=mix(rose,vec3(1.,.84,.56),step(.88,aSeed.z)*.65);
     rose=mix(rose,vec3(.53,.73,1.),(1.-step(.08,aSeed.y))*.40);
-    vColor=mix(rose,aColor,uSky)*(1.+uPulse*.065);vSpark=step(.975,aSeed.z)*(1.-uSky);if(aSeed.w>1.5){float stars=(1.-step(.19,aSeed.y))*.72*(uReduced>.5?1.:ease((uIntro-4.6)/5.));vAlpha=nearFade*farFade*(.48+.32*sin(uTime*.45+aSeed.x*3.))*mix(stars,1.,uSky)*mix(1.,smoothstep(-3.8,-2.8,aSky.y),uSky);vColor=mix(vec3(.73,.83,1.),aColor,.35+uSky*.65);}
+    float reveal=uReduced>.5?0.:exp(-pow((uIntro-12.2)/.16,2.));vColor=mix(rose,mix(aColor,vec3(.83,.89,1.),.68),uSky)*(1.+uPulse*.065+reveal*.18*(1.-uSky));vSpark=step(.975,aSeed.z)*(1.-uSky);if(aSeed.w>1.5){float stars=(1.-step(.19,aSeed.y))*.72*(uReduced>.5?1.:ease((uIntro-4.6)/5.));vAlpha=nearFade*farFade*(.48+.32*sin(uTime*.45+aSeed.x*3.))*mix(stars,1.,uSky)*mix(1.,smoothstep(-3.8,-2.8,aSky.y),uSky);vColor=mix(vec3(.73,.83,1.),aColor,.35+uSky*.28);}
     if(depth<=.12){gl_Position=vec4(2.,2.,2.,1.);vAlpha=0.;}
    }`, `precision mediump float;varying vec3 vColor;varying float vAlpha,vSpark;varying highp vec3 vDirection;uniform highp float uSky;${panoramaGLSL}
    void main(){float r=length(gl_PointCoord-.5)*2.;if(r>1.)discard;
     vec2 uv=abs(gl_PointCoord-.5)*2.;float rays=exp(-min(uv.x,uv.y)*32.)*exp(-r*3.)*vSpark*.35;
     float glow=exp(-r*r*7.)*.24+exp(-r*r*75.)*.84+rays;float core=exp(-r*r*180.)*.20;
-    float mask=uSky>.001?panoramaMask(vDirection):1.;gl_FragColor=vec4(vColor*glow+vec3(core),vAlpha*mix(1.,mask,uSky));}`);
+    float moonCut=1.-smoothstep(cos(.027),cos(.023),dot(normalize(vDirection),normalize(vec3(-.16,.50,-.85))));float mask=uSky>.001?panoramaMask(vDirection)*moonCut*mix(.28,.83,smoothstep(.03,.40,vDirection.y)):1.;gl_FragColor=vec4(vColor*glow+vec3(core),vAlpha*mix(1.,mask,uSky));}`);
   const screenProgram=program(`attribute vec2 aPosition;varying vec2 vUv;void main(){vUv=aPosition;gl_Position=vec4(aPosition,.999,1.);}`,
-   `precision highp float;varying vec2 vUv;uniform float uTime,uIntro,uSky,uVisible,uOffset,uAspect,uLens;uniform vec3 uEye,uRight,uUp,uForward;${panoramaGLSL}
+   `precision highp float;varying vec2 vUv;uniform float uTime,uIntro,uSky,uVisible,uOffset,uAspect,uLens;uniform vec3 uEye,uRight,uUp,uForward;uniform sampler2D uMoon;${panoramaGLSL}
    float hash(vec3 p){p=fract(p*.3183099+vec3(.1,.2,.3));p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
    float noise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
    void main(){vec3 ray=normalize(uForward+uRight*(vUv.x-uOffset)*uAspect/uLens+uUp*vUv.y/uLens);
@@ -85,8 +85,8 @@
       float drift=az+sin(el*3.+az*2.+t*.035)*.065;
       float folds=.57+.24*sin(drift*78.+sin(az*9.-t*.075+b)*4.+b*2.)+.14*sin(drift*153.+t*.07+b);
       float sweep=.63+.37*sin(az*1.7+t*.035+b);
-      vec3 tint=mix(vec3(.07,.86,.63),vec3(.48,.22,.76),.17+.40*smoothstep(.015,.30,d)+.13*sin(az*1.8+b*1.5+t*.025));
-      tint=mix(tint,vec3(.12,.43,.77),.18+.16*sin(az*3.+b));curtains+=tint*(edge+veil)*folds*sweep*.37;
+      vec3 tint=mix(vec3(.79,.19,.42),vec3(.50,.22,.68),.17+.40*smoothstep(.015,.30,d)+.13*sin(az*1.8+b*1.5+t*.025));
+      tint=mix(tint,vec3(.91,.40,.61),.18+.12*sin(az*3.+b));curtains+=tint*(edge+veil)*folds*sweep*.37;
     }
     col=mix(col,winterNight+curtains,night);
     if(ray.y<-.001){float plane=(-3.76-uEye.y)/ray.y;if(plane>0.){vec3 hit=uEye+ray*plane;float r=length(hit.xz);float ground=(exp(-r*r/.22)*.62+exp(-r*r/2.3)*.13+exp(-r*r/10.)*.035+exp(-pow((r-3.7)/.5,2.))*.02)*smoothstep(4.9,6.4,uIntro);col+=vec3(1.,.42,.66)*ground;}}
@@ -96,13 +96,21 @@
     for(int j=0;j<4;j++){float b=float(j);float ridge=.30+b*.12+sin(az*2.6+t*.035+b*1.9)*.10+sin(az*7.7-t*.021+b)*.035;
       float d=el-ridge;float beam=exp(-abs(d)*27.)*.70+exp(-pow((d-.09)/.24,2.))*.32;
       float drift=az+sin(el*3.7+az*2.4+t*.03)*.035;
-      float folds=.62+.24*sin(drift*84.+sin(az*11.+t*.055)*4.+b)+.09*sin(drift*163.-t*.04);
-      vec3 tint=mix(vec3(.08,.80,.54),vec3(.55,.19,.72),smoothstep(.04,.32,d)*.60);
-      tint=mix(tint,vec3(.16,.46,.85),.12+.1*sin(az*3.+b));aurora+=tint*beam*folds*.30;
+      float folds=.68+.18*sin(drift*84.+sin(az*11.+t*.055)*4.+b)+.07*sin(drift*163.-t*.04);
+      vec3 tint=mix(vec3(.90,.25,.47),vec3(.54,.20,.66),smoothstep(.04,.32,d)*.60);
+      tint=mix(tint,vec3(.94,.46,.64),.12+.1*sin(az*3.+b));aurora+=tint*beam*folds*.30;
     }
     vec3 photo=texture2D(uPanorama,panoramaUV(ray)).rgb;float skyMask=panoramaMask(ray);
-    vec3 moonlit=pow(photo,vec3(1.38))*vec3(.28,.36,.47)+photo*vec3(.009,.020,.018);
+    vec3 moonlit=pow(photo,vec3(1.30))*vec3(.29,.34,.41)+photo*vec3(.014,.012,.019);
+    moonlit*=.91+.14*max(cos(az+.186),0.);
     vec3 nightSky=vec3(.006,.012,.028)+aurora*.75+mix(vec3(.012,.020,.045),vec3(.035,.013,.045),neb)*milky*neb;
+    vec3 moonDirection=normalize(vec3(-.16,.50,-.85));float separation=acos(clamp(dot(ray,moonDirection),-1.,1.));
+    vec3 moonRight=normalize(cross(moonDirection,vec3(0.,1.,0.))),moonUp=cross(moonRight,moonDirection);float front=max(.001,dot(ray,moonDirection));
+    vec2 diskUV=vec2(dot(ray,moonRight),dot(ray,moonUp))/(front*tan(.023));float diskRadius=dot(diskUV,diskUV);
+    float disk=1.-smoothstep(.0222,.0238,separation);float halo=exp(-pow(separation/.052,2.))*.075+exp(-pow(separation/.13,2.))*.009;
+    nightSky+=vec3(.75,.79,.92)*halo;
+    if(diskRadius<1.08){vec3 normal=vec3(diskUV,sqrt(max(0.,1.-diskRadius)));vec2 lunarUV=vec2(.5+atan(normal.x,normal.z)/6.2831853,.5-asin(clamp(normal.y,-1.,1.))/3.14159265);
+     vec3 albedo=texture2D(uMoon,lunarUV).rgb;float light=.12+.88*max(dot(normalize(normal),normalize(vec3(-.32,.22,1.))),0.);vec3 lunar=pow(albedo,vec3(.82))*vec3(1.,.965,.91)*light*1.50;nightSky=mix(nightSky,lunar,disk);}
     cosmos=mix(moonlit,nightSky,skyMask);
     float vignette=1.-.17*dot(vUv,vUv);col=mix(col,cosmos,uSky)*vignette;
     gl_FragColor=vec4(col*uVisible,1.);
@@ -120,7 +128,12 @@
   const panoramaTexture=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,panoramaTexture);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([7,13,29,255]));
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-  let panoramaRequested=false;const panoramaImage=new Image();panoramaImage.decoding='async';panoramaImage.fetchPriority='low';panoramaImage.onload=()=>{const width=panoramaImage.naturalWidth||panoramaImage.width,cap=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),Math.min(w,h)<700?4096:8192);let source=panoramaImage,textureCanvas;if(width>cap){textureCanvas=document.createElement('canvas');textureCanvas.width=cap;textureCanvas.height=Math.round((panoramaImage.naturalHeight||panoramaImage.height)*cap/width);textureCanvas.getContext('2d').drawImage(panoramaImage,0,0,textureCanvas.width,textureCanvas.height);source=textureCanvas;}gl.bindTexture(gl.TEXTURE_2D,panoramaTexture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);canvas.dataset.environment='photographic-snow-park';panoramaImage.onload=null;panoramaImage.onerror=null;panoramaImage.src='';if(textureCanvas){textureCanvas.width=1;textureCanvas.height=1;}};panoramaImage.onerror=()=>{panoramaRequested=false;options.onError?.('冬夜全景还在加载，稍后会为你展开。');};function loadPanorama(){if(!panoramaRequested){panoramaRequested=true;panoramaImage.src='snowy-park-original.jpg';}}
+  let panoramaRequested=false;const panoramaImage=new Image();panoramaImage.decoding='async';panoramaImage.fetchPriority='low';panoramaImage.onload=()=>{const width=panoramaImage.naturalWidth||panoramaImage.width,cap=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),Math.min(w,h)<700?4096:8192);let source=panoramaImage,textureCanvas;if(width>cap){textureCanvas=document.createElement('canvas');textureCanvas.width=cap;textureCanvas.height=Math.round((panoramaImage.naturalHeight||panoramaImage.height)*cap/width);textureCanvas.getContext('2d').drawImage(panoramaImage,0,0,textureCanvas.width,textureCanvas.height);source=textureCanvas;}gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,panoramaTexture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);canvas.dataset.environment='photographic-snow-park';panoramaImage.onload=null;panoramaImage.onerror=null;panoramaImage.src='';if(textureCanvas){textureCanvas.width=1;textureCanvas.height=1;}};panoramaImage.onerror=()=>{panoramaRequested=false;options.onError?.('冬夜全景还在加载，稍后会为你展开。');};function loadPanorama(){if(!panoramaRequested){panoramaRequested=true;panoramaImage.src='snowy-park-original.jpg';}}
+  const moonTexture=gl.createTexture();gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,moonTexture);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([155,155,155,255]));
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.useProgram(screenProgram);gl.uniform1i(gl.getUniformLocation(screenProgram,'uMoon'),1);gl.activeTexture(gl.TEXTURE0);
+  let moonRequested=false;function loadMoon(){if(moonRequested)return;moonRequested=true;const image=new Image();image.decoding='async';image.onload=()=>{gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,moonTexture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);gl.activeTexture(gl.TEXTURE0);canvas.dataset.moon='lro-textured';image.onload=null;image.src='';};image.onerror=()=>{moonRequested=false;};image.src='moon-lro-original.jpg';}
   const locations=new Map();function loc(p,k){let map=locations.get(p);if(!map){map={};locations.set(p,map);}return map[k]??(map[k]=gl.getUniformLocation(p,k));}
   const f=(p,k,v)=>gl.uniform1f(loc(p,k),v),v3=(p,k,v)=>gl.uniform3fv(loc(p,k),v);
   function attribute(p,name,size,stride,off){const l=gl.getAttribLocation(p,name);if(l<0)return;gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,size,gl.FLOAT,false,stride*4,off*4);}
@@ -145,7 +158,7 @@
    if(effects.lines.length){common(entranceLineProgram);f(entranceLineProgram,'uAlpha',alpha);gl.bindBuffer(gl.ARRAY_BUFFER,entranceBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(effects.lines),gl.DYNAMIC_DRAW);attribute(entranceLineProgram,'aPosition',3,6,0);attribute(entranceLineProgram,'aColor',3,6,3);gl.drawArrays(gl.LINES,0,effects.lines.length/6);}
    if(effects.points.length){common(entrancePointProgram);f(entrancePointProgram,'uAlpha',alpha);gl.bindBuffer(gl.ARRAY_BUFFER,entranceBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(effects.points),gl.DYNAMIC_DRAW);attribute(entrancePointProgram,'aPosition',3,7,0);attribute(entrancePointProgram,'aColor',3,7,3);attribute(entrancePointProgram,'aSize',1,7,6);gl.drawArrays(gl.POINTS,0,effects.points.length/7);}
   }
-  function drawGuide(star,alpha,intro){overlay.clearRect(0,0,w,h);if(alpha<=0)return;const q=M.project(star,eye,target,w,h,offset,lens);if(q.z<.1)return;const flare=reduced?0:Math.exp(-Math.pow((intro-10.35)/.38,2.)),size=Math.max(9,Math.min(22,155/q.z))*(1+flare*.38);
+  function drawGuide(star,alpha,intro){overlay.clearRect(0,0,w,h);if(alpha<=0)return;const q=M.project(star,eye,target,w,h,offset,lens);if(q.z<.1)return;const flare=reduced?0:Math.exp(-Math.pow((intro-12.2)/.20,2.)),size=Math.max(9,Math.min(22,155/q.z))*(1+flare*.55);
    overlay.save();overlay.globalAlpha=alpha;overlay.translate(q.x,q.y);const g=overlay.createRadialGradient(0,0,0,0,0,size*5);g.addColorStop(0,'#fff4fbd0');g.addColorStop(.2,'#ff9cc940');g.addColorStop(1,'#ffa1cd00');overlay.fillStyle=g;overlay.fillRect(-size*5,-size*5,size*10,size*10);
    overlay.rotate(elapsed*.045);overlay.shadowColor='#ffe4a1';overlay.shadowBlur=17;overlay.fillStyle='#fff2cb';overlay.beginPath();for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,r=i%2?size*.42:size;overlay.lineTo(Math.cos(a)*r,Math.sin(a)*r);}overlay.closePath();overlay.fill();overlay.shadowBlur=0;overlay.strokeStyle='#ffe9ba70';overlay.lineWidth=.65;overlay.beginPath();overlay.moveTo(-size*3,0);overlay.lineTo(size*3,0);overlay.moveTo(0,-size*3);overlay.lineTo(0,size*3);overlay.stroke();overlay.restore();
   }
@@ -182,7 +195,7 @@
   addEventListener('resize',resize);document.addEventListener('visibilitychange',()=>{last=0;});
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();options.onError?.('画面暂时中断，请刷新页面重新点亮星空。');});
   resize();canvas.dataset.particles=String(total);canvas.dataset.snowflakes=String(snowData.length/4);canvas.dataset.atmosphere='aurora-starlight';canvas.dataset.scene='tree';canvas.dataset.entrance='flying';requestAnimationFrame(render);
-  return{start(){running=true;last=0;setTimeout(loadPanorama,8000);},startSky(){if(sky)return;loadPanorama();sky={start:elapsed,returning:false};yaw=yawTarget=0;pitch=pitchTarget=.12;lastTouch=elapsed;lastMeteor=elapsed;canvas.dataset.scene='starry-sky';},returnTree(){if(!sky||sky.returning)return;sky.returning=true;sky.returnStart=elapsed;sky.returnFrom=skyBlend;},replay(){introStart=elapsed;ready=false;treeYaw=treeYawTarget=0;treePitch=treePitchTarget=0;canvas.dataset.entrance='flying';options.onIntroFrame?.(0);},setSnow(v){snowOn=v;},isSky(){return!!sky;}};
+  return{start(){running=true;last=0;setTimeout(()=>{loadPanorama();loadMoon();},8000);},startSky(){if(sky)return;loadPanorama();loadMoon();sky={start:elapsed,returning:false};yaw=yawTarget=0;pitch=pitchTarget=.12;lastTouch=elapsed;lastMeteor=elapsed;canvas.dataset.scene='starry-sky';},returnTree(){if(!sky||sky.returning)return;sky.returning=true;sky.returnStart=elapsed;sky.returnFrom=skyBlend;},replay(){introStart=elapsed;ready=false;treeYaw=treeYawTarget=0;treePitch=treePitchTarget=0;canvas.dataset.entrance='flying';options.onIntroFrame?.(0);},setSnow(v){snowOn=v;},isSky(){return!!sky;}};
  }
  root.WinterEngine={create};
 })(window);
