@@ -12,8 +12,8 @@
   engine=WinterEngine.create(canvas,document.querySelector('#guide-star'),{
    waitForStart:true,getIntroTime:()=>music.time(),getPulse:()=>music.pulse(),
    onIntroFrame(value){document.body.style.setProperty('--intro-ui',value.toFixed(3));},
-   onWishFrame({age,returning}){if(!returning)music.heartbeat(age);},
-   onSkyMusic(){music.burstSky();},
+   onWishFrame({age,returning}){if(!returning){music.heartbeat(age);if(age>=WinterWish.burst)music.finishHeartbeat();}},
+   onSkyMusic(){music.startWishMusic();},
    onReady(){document.body.classList.remove('entering');document.body.classList.add('entrance-complete');music.prepareSky();if(!engine?.isSky())setTreeInert(false);},
    onSkyFrame({blend,message,ready,returning}){
     gift.style.setProperty('--gift-reveal',message.toFixed(3));document.body.style.setProperty('--tree-reveal',(1-blend).toFixed(3));

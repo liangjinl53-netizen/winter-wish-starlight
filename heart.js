@@ -2,7 +2,7 @@
  'use strict';
  // One shared score drives the heart, travelling waves and double heartbeat.
  const beats=[2.65,3.75,4.77,5.70,6.54,7.29,7.96,8.55,9.07,9.53,9.94,10.30];
- const burst=10.85,skyStart=11.25,musicAt=burst;
+ const burst=10.85,skyStart=11.25,musicAt=beats[0];
  const clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>{x=clamp(x);return x*x*(3-2*x);};
  function state(age,reduced=false){
   let pulse=0;for(const beat of beats){const d=age-beat;if(d>=0&&d<.5)pulse=Math.max(pulse,Math.exp(-Math.pow((d-.045)/.065,2))+.48*Math.exp(-Math.pow((d-.19)/.055,2)));}

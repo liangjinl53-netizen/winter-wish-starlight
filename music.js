@@ -16,7 +16,7 @@
    this.tracks={tree,sky};this.score=score;this.onError=onError;this.enabled=true;this.started=false;this.scene='tree';this.generation=0;this.context=null;this.nodes={};this.lockedAt=null;this.visualClock=null;this.lastScene=0;this.stalledAt=null;this.audioUnavailable=false;
    for(const [key,el] of Object.entries(this.tracks)){el.loop=true;el.playsInline=true;el.addEventListener('playing',()=>{if(this.started&&this.scene===key){this.audioUnavailable=false;this.state();}});el.addEventListener('error',()=>{if(this.started&&this.scene===key){this.audioUnavailable=true;this.state();this.onError?.('音乐还未载入，轻触音乐按钮可以重试。');}});}
    document.addEventListener('visibilitychange',()=>{
-    if(document.hidden){this.hiddenAt=performance.now();this.wasPlaying=this.started;Object.values(this.tracks).forEach(el=>el.pause());if(this.scene==='heart')this.context?.suspend().catch(()=>{});}
+    if(document.hidden){this.hiddenAt=performance.now();this.wasPlaying=this.started;Object.values(this.tracks).forEach(el=>el.pause());if(this.heartActive)this.context?.suspend().catch(()=>{});}
     else if(this.wasPlaying){const hiddenFor=performance.now()-this.hiddenAt;if(this.lockedAt!==null)this.lockedAt+=hiddenFor;if(this.visualClock)this.visualClock.at+=hiddenFor;this.context?.resume().catch(()=>{});this.tracks[this.scene]?.play().catch(()=>{this.audioUnavailable=true;this.state();});this.wasPlaying=false;}
    });
   }
@@ -39,19 +39,20 @@
   }
   prepareSky(){if(this.tracks.sky.preload!=='auto'){this.tracks.sky.preload='auto';this.tracks.sky.load();}}
   beginWish(){
-   ++this.generation;this.stopHeartbeat();this.scene='heart';this.audioUnavailable=false;this.beatIndex=0;this.lastHeartAge=0;this.unlock().catch(()=>{});if(this.master)this.master.gain.setValueAtTime(this.enabled?1:0,this.context.currentTime);
+   ++this.generation;this.stopHeartbeat();this.heartActive=true;this.scene='heart';this.audioUnavailable=false;this.beatIndex=0;this.lastHeartAge=0;this.unlock().catch(()=>{});if(this.master)this.master.gain.setValueAtTime(this.enabled?1:0,this.context.currentTime);
    for(const key of Object.keys(this.tracks)){this.level(key,0);this.tracks[key].pause();}this.state();
   }
   heartbeat(age){
-   if(this.scene!=='heart'||!this.context||this.context.state==='suspended')return;
+   if(!this.heartActive||!this.context||this.context.state==='suspended')return;
    const score=root.WinterWish;if(!score)return;
    while(this.beatIndex<score.beats.length&&score.beats[this.beatIndex]<age+.10){const i=this.beatIndex++,beat=score.beats[i];if(beat<age-.16)continue;
     const nodes=score.playBeat(this.context,this.heartBus||this.master||this.context.destination,this.context.currentTime+Math.max(0,beat-age),(score.beats[i+1]??(beat+.36))-beat);this.heartNodes=(this.heartNodes||[]).filter(n=>!n.heartEnded);for(const node of nodes){const ended=node.onended;node.onended=()=>{node.heartEnded=true;ended?.();};this.heartNodes.push(node);}
    }this.lastHeartAge=age;
   }
-  stopHeartbeat(){for(const node of this.heartNodes||[])try{node.stop();}catch(e){}this.heartNodes=[];}
-  burstSky(){
-   if(!this.started)return;const token=++this.generation;this.stopHeartbeat();this.scene='sky';if(this.master)this.master.gain.setValueAtTime(this.enabled?.68:0,this.context.currentTime);const audio=this.tracks.sky;this.level('tree',0);this.tracks.tree.pause();try{audio.currentTime=0;}catch(e){}this.unlock().catch(()=>{});this.level('sky',1,.015);this.state();
+  stopHeartbeat(){this.heartActive=false;for(const node of this.heartNodes||[])try{node.stop();}catch(e){}this.heartNodes=[];}
+  finishHeartbeat(){if(!this.heartActive)return;this.stopHeartbeat();if(this.master)this.master.gain.setValueAtTime(this.enabled?.68:0,this.context.currentTime);if(this.scene==='sky')this.level('sky',1,.25);this.state();}
+  startWishMusic(){
+   if(!this.started)return;const token=++this.generation;this.scene='sky';const audio=this.tracks.sky;this.level('tree',0);this.tracks.tree.pause();try{audio.currentTime=0;}catch(e){}this.unlock().catch(()=>{});this.level('sky',this.heartActive?.52:1,.015);this.state();
    audio.play().then(()=>{if(token===this.generation){this.audioUnavailable=false;this.state();}},()=>{if(token===this.generation){this.audioUnavailable=true;this.state();this.onError?.('歌曲还在加载，轻触音乐按钮可重试。');}});
   }
   async switchTo(key,restart=false){
@@ -69,7 +70,7 @@
    const retry=this.enabled&&this.audioUnavailable;
    if(!retry)this.enabled=!this.enabled;
    const resume=this.unlock();
-   if(this.master){const at=this.context.currentTime;this.master.gain.cancelScheduledValues(at);this.master.gain.setValueAtTime(this.master.gain.value,at);this.master.gain.linearRampToValueAtTime(this.enabled?(this.scene==='heart'?1:.68):0,at+.18);}else for(const [key,audio] of Object.entries(this.tracks))audio.volume=this.enabled&&key===this.scene?.68:0;
+   if(this.master){const at=this.context.currentTime;this.master.gain.cancelScheduledValues(at);this.master.gain.setValueAtTime(this.master.gain.value,at);this.master.gain.linearRampToValueAtTime(this.enabled?(this.heartActive?1:.68):0,at+.18);}else for(const [key,audio] of Object.entries(this.tracks))audio.volume=this.enabled&&key===this.scene?.68:0;
    if(this.started&&this.enabled&&this.tracks[this.scene]&&(retry||this.tracks[this.scene].paused)){const ok=await bounded(Promise.all([resume,this.tracks[this.scene].play()]));this.audioUnavailable=!ok;if(!ok)this.onError?.('音乐暂时无法播放，可以稍后再试。');}
    else await bounded(resume);
    this.state();return this.enabled;
