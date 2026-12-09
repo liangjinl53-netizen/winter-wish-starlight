@@ -10,3 +10,10 @@ V14 月面：NASA LRO / Scientific Visualization Studio CGI Moon Kit
 https://svs.gsfc.nasa.gov/4720
 原始纹理：https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_poles_1k.jpg
 最新 3.mp3 保留原始字节；完整成树对齐音频12.2717秒的加强拍。
+
+V15 雪山、冻湖与林木：Poly Haven Lago d'Isola，Andreas Mischok，CC0。保留官方2K HDR原始字节，运行时解码和夜景照明。
+https://polyhaven.com/a/lago_disola
+V15 实拍银河：Poly Haven Rogland Clear Night，Greg Zaal，CC0，官方2K HDR保留原始字节。
+https://polyhaven.com/a/rogland_clear_night
+粉色极光、飘雪、流星与心愿粒子为实时渲染；不将其称为实拍视频。
+心跳由 Web Audio 合成，12次逐次加速的双声心跳，与画面同一节奏表。心跳阶段两首音乐均暂停。

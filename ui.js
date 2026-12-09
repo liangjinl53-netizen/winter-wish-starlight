@@ -12,6 +12,8 @@
   engine=WinterEngine.create(canvas,document.querySelector('#guide-star'),{
    waitForStart:true,getIntroTime:()=>music.time(),getPulse:()=>music.pulse(),
    onIntroFrame(value){document.body.style.setProperty('--intro-ui',value.toFixed(3));},
+   onWishFrame({age,returning}){if(!returning)music.heartbeat(age);},
+   onSkyMusic(){music.switchTo('sky',true);},
    onReady(){document.body.classList.remove('entering');document.body.classList.add('entrance-complete');music.prepareSky();if(!engine?.isSky())setTreeInert(false);},
    onSkyFrame({blend,message,ready,returning}){
     gift.style.setProperty('--gift-reveal',message.toFixed(3));document.body.style.setProperty('--tree-reveal',(1-blend).toFixed(3));
@@ -28,7 +30,7 @@
  document.querySelector('#wish-form').addEventListener('submit',e=>{
   e.preventDefault();const input=document.querySelector('#wish-input');if(!input.value.trim()){input.setCustomValidity('写下一个小小的心愿吧');input.reportValidity();return;}
   dialog.close();input.value='';skyPresented=false;gift.hidden=false;gift.setAttribute('aria-hidden','false');gift.classList.remove('sky-settled');gift.style.setProperty('--gift-reveal','0');
-  document.body.classList.add('sky-active');setTreeInert(true);document.querySelector('#toast').classList.remove('visible');music.switchTo('sky',true);engine.startSky();document.querySelector('#return-tree').focus({preventScroll:true});
+  document.body.classList.add('sky-active');setTreeInert(true);document.querySelector('#toast').classList.remove('visible');music.beginWish();engine.startSky();
  });
  function returnTree(){if(!engine.isSky())return;document.body.classList.add('sky-returning');gift.classList.remove('sky-settled');music.switchTo('tree');engine.returnTree();}
  document.querySelector('#return-tree').addEventListener('click',returnTree);document.addEventListener('keydown',e=>{if(e.key==='Escape')returnTree();});
