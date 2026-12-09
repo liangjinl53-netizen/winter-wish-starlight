@@ -36,7 +36,7 @@
   const projection=`uniform vec3 uEye,uRight,uUp,uForward;uniform vec2 uResolution;uniform float uOffset,uDpr,uLens;
    vec4 project(vec3 p){vec3 v=p-uEye;float z=dot(v,uForward);return vec4(dot(v,uRight)*uLens/(uResolution.x/uResolution.y)+uOffset*z,dot(v,uUp)*uLens, z*.999-.10,z);}`;
   const panoramaGLSL=`uniform sampler2D uPanorama;uniform float uAlpine;
-   vec2 panoramaUV(vec3 d){d=normalize(d);return vec2(fract(atan(d.x,-d.z)/6.2831853+.5),.5-asin(clamp(d.y,-1.,1.))/3.14159265);}
+   vec2 panoramaUV(vec3 d){d=normalize(d);return vec2(fract(atan(d.x,-d.z)/6.2831853+.73077),.5-asin(clamp(d.y,-1.,1.))/3.14159265);}
    float panoramaMask(vec3 d){vec2 uv=panoramaUV(d);vec3 p=texture2D(uPanorama,uv).rgb;float light=dot(p,vec3(.2126,.7152,.0722));if(uAlpine>.5)return texture2D(uPanorama,uv).a;return smoothstep(.28,.60,light)*(1.-smoothstep(.495,.535,uv.y));}`;
   const particleProgram=program(`precision highp float;attribute vec3 aTarget,aSky,aColor;attribute vec4 aSeed;attribute float aSize;
    ${projection} uniform float uTime,uIntro,uSky,uModel,uPitch,uReduced,uPulse,uWishAge,uWishMorph,uHeartScale,uHeartPulse,uWaveAge;uniform vec3 uStar;
@@ -51,14 +51,15 @@
     vec3 dust=vec3(cos(phase*.45)*dustRadius,-3.55+aSeed.y*.30,sin(phase*.45)*dustRadius);
     vec3 p=mix(mix(vortex,dust,spread),aTarget,formed);float c=cos(uModel),s=sin(uModel);p=vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s);
     c=cos(uPitch);s=sin(uPitch);p=vec3(p.x,p.y*c-p.z*s,p.z*c+p.y*s);
-    float theta=aSeed.x,fill=mix(.28+.72*sqrt(aSeed.y),.92+.08*aSeed.y,step(.33,aSeed.z));
-    vec3 heart=vec3(3.04*sin(theta)*sin(theta)*sin(theta)*fill,(13.*cos(theta)-5.*cos(2.*theta)-2.*cos(3.*theta)-cos(4.*theta))*.19*fill+.45,sin(aSeed.y*6.283)*sqrt(max(0.,1.-fill*fill))*.95);
+    float theta=aSeed.x,fill=mix(.22+.78*sqrt(aSeed.y),.78+.22*aSeed.y,step(.50,aSeed.z));
+    vec3 heart=vec3(3.04*sin(theta)*sin(theta)*sin(theta)*fill,(13.*cos(theta)-5.*cos(2.*theta)-2.*cos(3.*theta)-cos(4.*theta))*.19*fill+.45,cos(aSeed.z*6.283)*sqrt(max(0.,1.-fill*fill))*1.90);
+    float heartTurn=.28+sin(min(uWishAge,10.85)*.48)*.075;heart=vec3(heart.x*cos(heartTurn)+heart.z*sin(heartTurn),heart.y,heart.z*cos(heartTurn)-heart.x*sin(heartTurn));float heartLight=.36+.64*smoothstep(-1.5,1.5,heart.z);
     heart.y-=.45;heart*=uHeartScale;heart.y+=.45;float wishFade=1.;
-    if(aSeed.z>.84&&uWaveAge>=0.&&uWishAge<10.85){float wave=max(0.,uWaveAge-aSeed.y*.10),progress=clamp(wave/1.0,0.,1.);vec3 direction=normalize(vec3(sin(theta),cos(theta),sin(aSeed.y*6.28)*.5));heart=mix(heart,direction*(3.+wave*7.)+vec3(0.,.45,0.),ease(progress*2.));wishFade=mix(1.,1.-ease(progress),step(.03,wave));}
-    float flight=max(0.,uWishAge-10.85-aSeed.y*.25);if(uWishAge>10.85&&uReduced<.5){vec3 velocity=vec3(heart.x*.8+sin(aSeed.x*3.7)*2.,1.+aSeed.y*3.,cos(aSeed.x*2.7)*5.);heart+=velocity*flight;heart.y-=5.*flight*flight;wishFade=1.-ease((uWishAge-13.35)/3.1);}
+    if(aSeed.z>.75&&uWaveAge>=0.&&uWishAge<10.85){float wave=max(0.,uWaveAge-aSeed.y*.08),progress=clamp(wave/1.1,0.,1.);vec3 direction=normalize(vec3(sin(theta),cos(theta),sin(aSeed.y*6.28)*.65));heart=mix(heart,direction*(2.8+wave*10.)+vec3(0.,.45,0.),ease(progress*2.));wishFade=mix(1.,(1.-ease(progress))*1.65,step(.02,wave));}
+    float flight=max(0.,uWishAge-10.85-aSeed.y*.22);if(uWishAge>10.85&&uReduced<.5){vec3 velocity=vec3(sin(aSeed.x*3.7)*.32,-3.-aSeed.y*4.,cos(aSeed.x*2.7)*1.2);heart.x+=heart.x*.22*(1.-exp(-flight*12.));heart+=velocity*flight;heart.y-=1.9*flight*flight;wishFade=1.-ease((uWishAge-13.65)/2.7);}
     vec3 gather=vec3(sin(theta+uWishAge*2.8),cos(theta+uWishAge*2.8),sin(theta*2.))*sin(uWishMorph*3.14159)*.85;
     if(aSeed.w<1.5)p=mix(p,heart+gather,uWishMorph);
-    p=mix(p,aSky,uSky);if(aSeed.w>1.5)p=aSky;vDirection=normalize(aSky);gl_Position=project(p);float depth=gl_Position.w;
+    p=mix(p,aSky,uSky*(1.-uWishMorph));if(aSeed.w>1.5)p=aSky;vDirection=normalize(aSky);gl_Position=project(p);float depth=gl_Position.w;
     float cap=mix(20.,6.5,uSky);float pixels=mix(mix(49.,mix(62.,51.,ribbon),formed),78.,uSky);if(aSeed.w>1.5)pixels=mix(98.,78.,uSky);pixels*=min(1.2,uResolution.y/850.);gl_PointSize=clamp(aSize*pixels*uDpr/max(depth,.2),1.0,cap*uDpr);
     float appear=uReduced>.5?1.:ease((uIntro-.85-aSeed.y*.65)/.8);
     float nearFade=smoothstep(.16,1.0,depth);float farFade=1.-smoothstep(100.,150.,depth);
@@ -69,13 +70,13 @@
     vec3 rose=mix(vec3(1.,.47,.68),vec3(.97,.85,1.),aSeed.y);rose=mix(rose,vec3(1.,.84,.56),step(.88,aSeed.z)*.65);
     rose=mix(rose,vec3(.53,.73,1.),(1.-step(.08,aSeed.y))*.40);
     float reveal=uReduced>.5?0.:exp(-pow((uIntro-12.2)/.16,2.));vColor=mix(rose,mix(aColor,vec3(.83,.89,1.),.68),uSky)*(1.+uPulse*.065+reveal*.18*(1.-uSky));vSpark=step(.975,aSeed.z)*(1.-uSky);if(aSeed.w>1.5){float stars=(1.-step(.19,aSeed.y))*.72*(uReduced>.5?1.:ease((uIntro-4.6)/5.));vAlpha=nearFade*farFade*(.48+.32*sin(uTime*.45+aSeed.x*3.))*mix(stars,1.,uSky)*mix(1.,smoothstep(-3.8,-2.8,aSky.y),uSky);vColor=mix(vec3(.73,.83,1.),aColor,.35+uSky*.28);}
-    vColor=mix(vColor,mix(vec3(.78,.85,1.),vec3(1.,.92,.80),aSeed.y),uSky*.85);vAlpha*=1.-uSky*.65;if(aSeed.w<1.5){vAlpha*=mix(1.,wishFade*(.75+uHeartPulse*.25),uWishMorph*(1.-uSky));vColor=mix(vColor,mix(vec3(1.,.31,.55),vec3(1.,.83,.87),aSeed.y)*(1.+uHeartPulse*.18),uWishMorph*(1.-uSky));}else vAlpha*=1.-uWishMorph*(1.-uSky)*.68;
+    vColor=mix(vColor,mix(vec3(.78,.85,1.),vec3(1.,.92,.80),aSeed.y),uSky*.85);vAlpha*=1.-uSky*.65;if(aSeed.w<1.5){vAlpha*=mix(1.,wishFade*(.85+uHeartPulse*.45),uWishMorph)*(1.-uWishMorph*uSky);vColor=mix(vColor,mix(vec3(1.,.24,.48),vec3(1.,.81,.87),aSeed.y)*heartLight*(1.15+uHeartPulse*.38),uWishMorph*(1.-uSky));}else vAlpha*=1.-uWishMorph*(1.-uSky)*.68;
     if(depth<=.12){gl_Position=vec4(2.,2.,2.,1.);vAlpha=0.;}
    }`, `precision mediump float;varying vec3 vColor;varying float vAlpha,vSpark;varying highp vec3 vDirection;uniform highp float uSky;${panoramaGLSL}
    void main(){float r=length(gl_PointCoord-.5)*2.;if(r>1.)discard;
     vec2 uv=abs(gl_PointCoord-.5)*2.;float rays=exp(-min(uv.x,uv.y)*32.)*exp(-r*3.)*vSpark*.35;
     float glow=exp(-r*r*7.)*.24+exp(-r*r*75.)*.84+rays;float core=exp(-r*r*180.)*.20;
-    float moonCut=1.-smoothstep(cos(.027),cos(.023),dot(normalize(vDirection),normalize(vec3(.85,.50,-.14))));float mask=uSky>.001?panoramaMask(vDirection)*moonCut*mix(.28,.83,smoothstep(.03,.40,vDirection.y)):1.;gl_FragColor=vec4(vColor*glow+vec3(core),vAlpha*mix(1.,mask,uSky));}`);
+    float moonCut=1.-smoothstep(cos(.027),cos(.023),dot(normalize(vDirection),normalize(vec3(-.036,.50,-.86))));float mask=uSky>.001?panoramaMask(vDirection)*moonCut*mix(.28,.83,smoothstep(.03,.40,vDirection.y)):1.;gl_FragColor=vec4(vColor*glow+vec3(core),vAlpha*mix(1.,mask,uSky));}`);
   const screenProgram=program(`attribute vec2 aPosition;varying vec2 vUv;void main(){vUv=aPosition;gl_Position=vec4(aPosition,.999,1.);}`,
    `precision highp float;varying vec2 vUv;uniform float uTime,uIntro,uSky,uVisible,uOffset,uAspect,uLens,uWishAge,uWishMorph,uHeartPulse,uStarPhoto;uniform vec3 uEye,uRight,uUp,uForward;uniform sampler2D uMoon,uSkyPhoto;${panoramaGLSL}
    float hash(vec3 p){p=fract(p*.3183099+vec3(.1,.2,.3));p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
@@ -113,7 +114,7 @@
     moonlit*=.91+.14*max(cos(az+.186),0.);
     vec2 starUV=panoramaUV(ray);starUV=vec2(fract(starUV.x+.10),min(.36,starUV.y*.72));vec3 measuredSky=texture2D(uSkyPhoto,starUV).rgb;
     vec3 nightSky=vec3(.003,.007,.016)+aurora*.75+pow(measuredSky,vec3(2.5))*vec3(.12,.145,.19)*uStarPhoto+mix(vec3(.008,.012,.025),vec3(.019,.008,.025),neb)*milky*neb;
-    vec3 moonDirection=normalize(vec3(.85,.50,-.14));float separation=acos(clamp(dot(ray,moonDirection),-1.,1.));
+    vec3 moonDirection=normalize(vec3(-.036,.50,-.86));float separation=acos(clamp(dot(ray,moonDirection),-1.,1.));
     vec3 moonRight=normalize(cross(moonDirection,vec3(0.,1.,0.))),moonUp=cross(moonRight,moonDirection);float front=max(.001,dot(ray,moonDirection));
     vec2 diskUV=vec2(dot(ray,moonRight),dot(ray,moonUp))/(front*tan(.023));float diskRadius=dot(diskUV,diskUV);
     float disk=1.-smoothstep(.0222,.0238,separation);float halo=exp(-pow(separation/.052,2.))*.075+exp(-pow(separation/.13,2.))*.009;
@@ -157,7 +158,7 @@
   function meteor(x,y,manual=false){
    const ray=rayAt(x,y),anchor=eye.map((v,i)=>v+ray[i]*38);const right=basis.right,up=basis.up;
    for(let j=0;j<(manual?3:1);j++){
-    const spread=j*.45,vector=right.map((v,i)=>-v*(13+j)+up[i]*(-17-j*2));
+    const spread=j*.45,vector=up.map(v=>v*(-27-j*2));
     const start=anchor.map((v,i)=>v-vector[i]*.3+right[i]*spread+up[i]*spread);
     meteors.push({start,vector,born:elapsed+j*.11,duration:1.6+random()*.6,color:palettes[(manual?2+j:Math.floor(random()*6))%palettes.length]});meteorCount++;
    }
@@ -179,11 +180,11 @@
    if(!sky)return;const age=elapsed-sky.start;
    const wanted=sky.returning?0:M.ease(age/(reduced?1.5:5.4));
    skyBlend=sky.returning?sky.returnFrom*(1-M.ease((elapsed-sky.returnStart)/3.4)):wanted;
-   yaw+=(yawTarget-yaw)*(1-Math.exp(-dt*5));pitch+=(pitchTarget-pitch)*(1-Math.exp(-dt*5));
-   if(!drag&&!reduced&&age>0&&elapsed-lastTouch>4)yawTarget+=dt*.018;
+   if(wish&&!sky.returning&&elapsed-wish.start<16.65){yawTarget=0;pitchTarget=M.mix(-.32,.10,M.ease((elapsed-wish.start-12.5)/4.15));}yaw+=(yawTarget-yaw)*(1-Math.exp(-dt*5));pitch+=(pitchTarget-pitch)*(1-Math.exp(-dt*5));
+   if(!drag&&!reduced&&age>0&&(!wish||elapsed-wish.start>19)&&elapsed-lastTouch>4)yawTarget+=dt*.018;
    canvas.dataset.yaw=yaw.toFixed(3);canvas.dataset.pitch=pitch.toFixed(3);
    options.onSkyFrame?.({blend:skyBlend,message:M.ease((age-3.6)/2.6)*(sky.returning?skyBlend:1),ready:age>6.2,returning:sky.returning});
-   if(!reduced&&age>2&&elapsed-lastMeteor>.5+Math.sin(elapsed*.7)*.22){meteor(w*(.15+random()*.85),h*(.05+random()*.65));lastMeteor=elapsed;}
+   if(!reduced&&age>.6&&elapsed-lastMeteor>(wish&&elapsed-wish.start<17?.10:.65+Math.sin(elapsed*.7)*.20)){meteor(w*(.15+random()*.85),h*(.05+random()*.65));lastMeteor=elapsed;}
    if(sky.returning&&skyBlend<.0001&&(!wish||elapsed-wish.cancelAt>1.2)){sky=null;wish=null;wishFrame=null;skyBlend=0;meteors=[];canvas.dataset.scene='tree';options.onReturn?.();}
   }
   function render(now){requestAnimationFrame(render);const dt=Math.min((now-(last||now))/1000,.045);last=now;if(document.hidden)return;if(!running){gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);overlay.clearRect(0,0,w,h);return;}elapsed+=dt;const intro=options.getIntroTime?options.getIntroTime():elapsed-introStart,shot=M.shot(intro,w<700&&h>=w,reduced,h<730);updateSky(dt);
@@ -191,7 +192,7 @@
    treeYaw+=(treeYawTarget-treeYaw)*(1-Math.exp(-dt*5));treePitch+=(treePitchTarget-treePitch)*(1-Math.exp(-dt*4));if(!drag&&!reduced&&intro>14)treeYawTarget+=dt*.065;
    const idle=reduced?0:Math.max(0,intro-14);const treeEye=[shot.eye[0]+Math.sin(idle*.11)*.55,shot.eye[1]+Math.sin(idle*.09)*.22,shot.eye[2]+Math.sin(idle*.08)*.55];
    let wishMix=wishFrame?.morph||0;const wishAge=wishFrame?.age??-1;
-   if(wishMix){const distance=Math.max(11,6.6/(w/h)),drop=reduced?0:M.ease((wishAge-11.05)/3.5)*4;const heartEye=[reduced?0:Math.sin(wishAge*.18)*.26,.65-drop,distance-(reduced?0:Math.min(wishAge,10)*.045)];for(let i=0;i<3;i++)treeEye[i]=M.mix(treeEye[i],heartEye[i],wishMix);shot.target=M.vector(shot.target,[0,.45-drop*.8,0],wishMix);}
+   if(wishMix){const distance=Math.max(11,6.6/(w/h)),drop=reduced?0:M.ease((wishAge-10.90)/2.5)*10;const heartEye=[0,.65-drop,distance-(reduced?0:Math.min(wishAge,10)*.045)];for(let i=0;i<3;i++)treeEye[i]=M.mix(treeEye[i],heartEye[i],wishMix);shot.target=M.vector(shot.target,[0,.45-drop*1.4,0],wishMix);}
    const skyEye=[0,0,0],skyDirection=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)];
    eye=M.vector(treeEye,skyEye,skyBlend);const treeDir=M.normalize(shot.target.map((v,i)=>v-treeEye[i]));const dir=M.normalize(M.vector(treeDir,skyDirection,skyBlend));target=eye.map((v,i)=>v+dir[i]);basis=M.basis(eye,target);offset=shot.offset*(1-skyBlend)*(1-wishMix);lens=M.mix(1.732,1.15,skyBlend);
    const visible=shot.visible;if(!ready&&shot.ui>.99){ready=true;canvas.dataset.entrance='complete';options.onReady?.();}options.onIntroFrame?.(shot.ui);
@@ -211,7 +212,7 @@
   addEventListener('resize',resize);document.addEventListener('visibilitychange',()=>{last=0;});
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();options.onError?.('画面暂时中断，请刷新页面重新点亮星空。');});
   resize();canvas.dataset.particles=String(total);canvas.dataset.snowflakes=String(snowData.length/4);canvas.dataset.atmosphere='aurora-starlight';canvas.dataset.scene='tree';canvas.dataset.entrance='flying';requestAnimationFrame(render);
-  return{start(){running=true;last=0;setTimeout(()=>{loadPanorama();loadMoon();loadStars();},8000);},startSky(){if(sky)return;loadPanorama();loadMoon();loadStars();wish={start:elapsed,musicStarted:false};wishFrame=null;sky={start:elapsed+root.WinterWish.skyStart,returning:false};yaw=yawTarget=1.45;pitch=pitchTarget=.10;lastTouch=elapsed;lastMeteor=elapsed;canvas.dataset.scene='gathering';},returnTree(){if(!sky||sky.returning)return;sky.returning=true;if(wish)wish.cancelAt=elapsed;sky.returnStart=elapsed;sky.returnFrom=skyBlend;},replay(){introStart=elapsed;ready=false;treeYaw=treeYawTarget=0;treePitch=treePitchTarget=0;canvas.dataset.entrance='flying';options.onIntroFrame?.(0);},setSnow(v){snowOn=v;},isSky(){return!!sky;}};
+  return{start(){running=true;last=0;setTimeout(()=>{loadPanorama();loadMoon();loadStars();},8000);},startSky(){if(sky)return;loadPanorama();loadMoon();loadStars();wish={start:elapsed,musicStarted:false};wishFrame=null;sky={start:elapsed+root.WinterWish.skyStart,returning:false};yaw=yawTarget=0;pitch=pitchTarget=-.32;lastTouch=elapsed;lastMeteor=elapsed;canvas.dataset.scene='gathering';},returnTree(){if(!sky||sky.returning)return;sky.returning=true;if(wish)wish.cancelAt=elapsed;sky.returnStart=elapsed;sky.returnFrom=skyBlend;},replay(){introStart=elapsed;ready=false;treeYaw=treeYawTarget=0;treePitch=treePitchTarget=0;canvas.dataset.entrance='flying';options.onIntroFrame?.(0);},setSnow(v){snowOn=v;},isSky(){return!!sky;}};
  }
  root.WinterEngine={create};
 })(window);

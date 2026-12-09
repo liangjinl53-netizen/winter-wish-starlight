@@ -26,7 +26,7 @@
  }
  function decodeAsync(buffer,options={}){
   if(typeof Worker==='undefined')return Promise.resolve(decode(buffer,options));
-  return new Promise((resolve,reject)=>{const worker=new Worker('environment-worker.js?v=15'),timer=setTimeout(()=>{worker.terminate();reject(Error('Panorama decoding timed out'));},20000);worker.onmessage=({data})=>{clearTimeout(timer);worker.terminate();data.error?reject(Error(data.error)):resolve(data.image);};worker.onerror=()=>{clearTimeout(timer);worker.terminate();reject(Error('Panorama decoder unavailable'));};worker.postMessage({buffer,options},[buffer]);});
+  return new Promise((resolve,reject)=>{const worker=new Worker('environment-worker.js?v=16'),timer=setTimeout(()=>{worker.terminate();reject(Error('Panorama decoding timed out'));},20000);worker.onmessage=({data})=>{clearTimeout(timer);worker.terminate();data.error?reject(Error(data.error)):resolve(data.image);};worker.onerror=()=>{clearTimeout(timer);worker.terminate();reject(Error('Panorama decoder unavailable'));};worker.postMessage({buffer,options},[buffer]);});
  }
  async function load(gl,canvas,texture){
   const response=await fetch('alpine-lake-original-2k.hdr');if(!response.ok)throw Error('Snow panorama unavailable');
