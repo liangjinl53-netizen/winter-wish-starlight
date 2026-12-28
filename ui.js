@@ -10,7 +10,7 @@
  setTreeInert(true);
  try{
   engine=WinterEngine.create(canvas,document.querySelector('#guide-star'),{
-   waitForStart:true,getIntroTime:()=>music.time(),getPulse:()=>music.pulse(),
+   waitForStart:true,getIntroTime:()=>music.time(),getPulse:()=>music.pulse(),getWishTime:()=>music.wishTime(),
    onIntroFrame(value){document.body.style.setProperty('--intro-ui',value.toFixed(3));},
    onWishFrame({age,returning}){if(!returning){music.heartbeat(age);if(age>=WinterWish.burst)music.finishHeartbeat();}},
    onSkyMusic(){music.startWishMusic();},
