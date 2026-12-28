@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<title>宇宙赠予你的玫瑰</title>
+<meta name="description" content="落进星河的一滴水，开成一朵只属于你的玫瑰。">
+<meta name="theme-color" content="#0b0b1c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:,">
+<link rel="preload" href="aurora.webp" as="image">
+<style>
+:root{color-scheme:dark;--cream:#fff1d6;--gold:#ffd4aa;--song:"Songti SC","STSong","Noto Serif CJK SC","SimSun",serif;--sy:max(13px,env(safe-area-inset-top));--sb:max(18px,env(safe-area-inset-bottom))}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{position:fixed;inset:0;background:#08091b;color:var(--cream);overscroll-behavior:none;touch-action:none;overflow:hidden}
+body{font-family:var(--song);background:radial-gradient(ellipse at 50% 58%,#5e2a54,transparent 58%),#070d21}
+canvas,#veil,#light,#cover,#verse,#final,#pulse{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+canvas{touch-action:none;pointer-events:auto;display:block}
+#veil{background:linear-gradient(180deg,#01031c5c,transparent 27%,transparent 65%,#0904197a),radial-gradient(ellipse at center,transparent 52%,#03021742);transition:opacity 1s}
+#light{background:radial-gradient(ellipse at 50% 44%,#fff6b9 0%,#ff95ae99 29%,transparent 71%);opacity:0;mix-blend-mode:screen}
+body[data-state="film"] #veil{opacity:.3}
+button{cursor:pointer;font:inherit;color:inherit;border:0;background:none;touch-action:manipulation;appearance:none}
+button:focus-visible,canvas:focus-visible{outline:2px solid #ffdeba;outline-offset:3px}
+#cover,#verse,#final,#pulse{display:flex;align-items:center;flex-direction:column;text-align:center;opacity:0;visibility:hidden;transition:opacity .8s ease,visibility 0s linear .84s;text-shadow:0 1px 13px #151033,0 1px 4px #151033a1}
+[data-state=cover] #cover,[data-state=rose] #verse,[data-state=field] #final,body.hold #pulse{opacity:1;visibility:visible;transition:opacity 1.4s}
+[data-state=cover] #cover{pointer-events:auto;cursor:pointer}
+#top{position:absolute;top:19%;left:0;right:0;transform:translateY(-50%)}
+.english{font:normal 12px/1.4 Georgia,"Times New Roman",serif;letter-spacing:.46em;padding-left:.46em;color:var(--gold);display:flex;align-items:center;justify-content:center;gap:18px}
+.english::before,.english::after{content:"";height:1px;width:46px;background:linear-gradient(90deg,transparent,#ffd9ae)}
+.english::after{transform:rotate(180deg)}
+h1{font-size:clamp(25px,min(7.8vw,6vh),62px);font-weight:400;line-height:1.38;letter-spacing:.126em;text-indent:.126em;margin-top:14px;color:#fff1df}
+#start{position:absolute;bottom:calc(13% + var(--sb));display:flex;align-items:center;justify-content:center;gap:13px;padding:15px 28px 15px 32px;letter-spacing:.24em;font-size:16px;background:linear-gradient(116deg,#4816394d,#210d2847);box-shadow:inset 0 0 14px #ffb5b31c,0 0 30px #e86ea138;border:1px solid #ffd7b6ac;border-radius:48px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);text-shadow:0 1px 4px #391629}
+#start svg{animation:glow 2.5s infinite}
+@keyframes glow{50%{opacity:.64;filter:drop-shadow(0 0 6px #ffbb8b);transform:scale(.84)}}
+.control{position:absolute;z-index:3;top:calc(var(--sy) + 7px);height:40px;min-width:40px;display:flex;align-items:center;justify-content:center;border-radius:40px;color:#ffe5cc;background:#100e2240;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid #ffe5cc4f}
+#sound{right:max(19px,calc(env(safe-area-inset-right) + 8px));gap:2.8px}
+#sound i{width:1.5px;height:14px;background:currentColor;border-radius:9px}
+#sound i:nth-child(1),#sound i:nth-child(5){height:6px}#sound i:nth-child(2){height:11px}#sound i:nth-child(4){height:9px}
+#sound.playing i{animation:bar .94s infinite alternate ease-in-out}
+#sound.playing i:nth-child(2n){animation-delay:-.55s}#sound.playing i:nth-child(3){animation-delay:-.24s}
+#sound[aria-pressed=false] i{height:2px}
+@keyframes bar{0%,100%{transform:scaleY(.48)}55%{transform:scaleY(1.42)}}
+#back{left:max(19px,calc(env(safe-area-inset-left) + 8px));font:13px system-ui;gap:7px;padding:0 14px;display:none;letter-spacing:.06em}
+body:not([data-state=cover]):not([data-state=film]) #back{display:flex}
+#verse h2,#final h2{position:absolute;font-size:clamp(20px,min(6vw,4.25vh),37px);font-weight:400;letter-spacing:.22em;text-indent:.22em;color:#fff0dd;top:12.5%;text-shadow:0 3px 9px #080315,0 0 20px #ee8aac}
+#verse h2::before{content:"✧";display:block;font-size:19px;margin-bottom:.36em;color:var(--gold)}
+#press,#final span{position:absolute;bottom:calc(5% + var(--sb));font-size:14px;line-height:1.4;letter-spacing:.16em;text-shadow:0 1px 6px #030210,0 2px 15px #000}
+#press{display:flex;align-items:center;gap:9px;pointer-events:auto;min-height:45px}
+#press svg{animation:glow 2.5s infinite}
+body.hold #press,body.hold #verse h2{opacity:0;transition:opacity .3s}
+#final h2{top:12%;font-size:clamp(19px,min(5vw,3.7vh),34px);animation:none}
+[data-state=field] #final h2,[data-state=field] #final span{animation:still 8s ease forwards}
+@keyframes still{0%{opacity:0}23%,74%{opacity:1}100%{opacity:0}}
+#pulse{justify-content:flex-end;padding-bottom:calc(6% + var(--sb))}
+#pulse svg{width:62px;height:62px;transform:rotate(-90deg);filter:drop-shadow(0 0 8px #ff7779)}
+#pulse svg circle{stroke-width:1.7;fill:none}
+#pulse path{transform:rotate(90deg);transform-origin:center}
+@media(max-width:600px){.english{font-size:10px;gap:13px;letter-spacing:.39em}.english::before,.english::after{width:28px}h1{margin-top:10px}#top{top:21.5%}#start{font-size:15px;padding:13px 22px 13px 26px}}
+@media(max-height:520px) and (orientation:landscape){#top{top:17%}.english{font-size:9px}h1{font-size:26px;margin-top:4px}#start{padding:8px 17px 8px 21px;font-size:13px;bottom:calc(9% + var(--sb))}.control{top:calc(4px + var(--sy));min-width:35px;height:35px}#verse h2,#final h2{font-size:17px;top:7.5%}#verse h2::before{display:none}#press,#final span{bottom:var(--sb);font-size:12px}#press{min-height:30px}#pulse svg{height:44px}#pulse{padding-bottom:var(--sb)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head>
+<body data-state="cover">
+<canvas id="scene" aria-label="极光下的星云玫瑰，拖动可环顾，长按玫瑰进入花海"></canvas><div id="veil"></div><div id="light"></div>
+<section id="cover"><div id="top"><div class="english">A ROSE FOR YOU</div><h1>宇宙赠予你的玫瑰</h1></div>
+<button id="start"><svg width="17" height="20" viewBox="0 0 18 20" fill="none" stroke="currentColor"><path d="M9 0Q10 9 18 10Q10 11 9 20Q8 11 0 10Q8 9 9 0Z"/></svg>轻触水滴</button></section>
+<div id="verse"><h2>只为你盛开</h2><button id="press"><svg width="19" height="18" viewBox="0 0 20 18" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M10 16C-9 4 5-4 10 4C15-4 29 4 10 16Z"/></svg>长按玫瑰，听见心跳</button></div>
+<div id="pulse"><svg viewBox="0 0 64 64" stroke="#ffe3bb"><circle cx="32" cy="32" r="29" opacity=".32"/><circle id="progress" cx="32" cy="32" r="29" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/><path fill="none" stroke-width="2" d="M16 33h9l4-10 5 18 4-11 3 3h7"/></svg></div>
+<div id="final"><h2>把整片花海，送给你</h2><span>轻轻滑动，漫游花海</span></div>
+<button class="control" id="back"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v5h5M3.5 8a7 7 0 1 1 .2 5"/></svg><span>重播</span></button>
+<button class="control" id="sound" aria-label="音乐" aria-pressed="true"><i></i><i></i><i></i><i></i><i></i></button>
+<audio id="music" preload="auto" playsinline loop src="rose.mp3"></audio>
+<audio id="heart" preload="auto" playsinline src="pulse.mp3"></audio>
+<script src="three.min.js" defer></script><script src="night.js" defer></script><script src="bloom.js" defer></script><script src="dust.js" defer></script><script src="meadow.js" defer></script><script src="cinema.js" defer></script><script src="fallback.js" defer></script><script src="app.js" defer></script>
+</body></html>
