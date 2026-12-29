@@ -169,7 +169,7 @@ window.makeReef=function(T,group){
  buffer(meshGeo,'position',V,3);buffer(meshGeo,'pigment',A,4);buffer(meshGeo,'clockData',B,3);
  meshGeo.setIndex(I);meshGeo.computeVertexNormals();
  const mesh=new T.Mesh(meshGeo,new T.ShaderMaterial({
-   side:T.DoubleSide,uniforms,
+   side:T.DoubleSide,uniforms,transparent:true,depthWrite:true,forceSinglePass:true,
    vertexShader:common+`
     attribute vec3 clockData;
     varying float frost,depth,fade;varying vec3 nrm,pos,eye;
@@ -202,7 +202,7 @@ window.makeReef=function(T,group){
       c+=rgb*1.48*pow(polyps,12.)+vec3(.025,.093,.139)*(.52+rim);
       c+=vec3(1.,.72,.46)*.42*sin(3.14159*fade);
       c=mix(c,vec3(.022,.141,.28),smoothstep(6.,24.,depth)*.54);
-      gl_FragColor=vec4(c,1.);
+      c=mix(c,vec3(.068,.17,.29)+c*.31,.29);gl_FragColor=vec4(c,1.);
     }`
  }));
  mesh.frustumCulled=false;mesh.renderOrder=1;group.add(mesh);
