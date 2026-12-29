@@ -2,6 +2,7 @@
 'use strict';
 const $=id=>document.getElementById(id),page=document.body, music=$('music'),encore=$('encore'),heart=$('heart'),sound=$('sound'),back=$('back'),cover=$('cover'),progress=$('progress');
 let canvas=$('scene'),render,state='film',clock=0,t=0,h=-1,last=0,cx=0,cy=0,x=0,y=0,down=null;
+let lastTouch=0,arrived=0,coast=0,heartAge=-1;
 let hold=false,idx=0,beat=0,muted=false,started=false,prepared=false;
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const bound=(f,a,b)=>Math.max(a,Math.min(b,f));
@@ -93,7 +94,7 @@ function select(el,pos){
  stopAudio();
  if(active===encore&&el===music&&encore.readyState>=1)try{encore.currentTime=0}catch{}
  active=el;age=pos;anchor=movedAt=performance.now();
- el.volume=el===encore?.49:.9;
+ el.volume=el===encore?.245:.9;
  page.dataset.track=el.id;play();indicator()
 }
 function reschedule(){
@@ -143,7 +144,7 @@ sound.addEventListener('click',()=>{
  if(muted){stopAudio();stopPulses()}else play();
  indicator();
 });
-// Use the small, original heart effect. Schedule beats on the audio thread
+// Schedule the two-part heart transients on the audio thread
 // so a slow graphics frame cannot delay all the following impacts.
 let ctx,buffer,pulses=[],scheduled=false,fxData;
 // The song is the transport. Schedule a separate four-second sound at the breach.
@@ -175,7 +176,7 @@ function syncCall(pos){
  if(cry&&ctx?.state==='running'){
   if(offset>=cry.duration-.012)return;
   const node=ctx.createBufferSource(),gain=ctx.createGain();
-  node.buffer=cry;gain.gain.value=.65;
+  node.buffer=cry;gain.gain.value=1;
   node.connect(gain);gain.connect(ctx.destination);
   node.onended=()=>{node.disconnect();gain.disconnect()};
   voiceAt=ctx.currentTime-offset;
@@ -183,7 +184,7 @@ function syncCall(pos){
   voice=node
  }else if(!callDenied&&offset>=0&&offset<3.94){
   // An in-app browser may allow HTML media before it enables Web Audio.
-  voice=call;call.volume=.65;call.muted=false;
+  voice=call;call.volume=1;call.muted=false;
   try{
    call.currentTime=offset;
    call.play()?.catch(()=>{if(voice===call){voice=null;callDenied=true}})
@@ -219,16 +220,18 @@ function pulse(i){
   const origin=ctx.currentTime-age;
   for(let j=i;j<beats.length;j++){
    const node=ctx.createBufferSource(),vol=ctx.createGain();
-   node.buffer=buffer;vol.gain.value=.92;node.connect(vol);vol.connect(ctx.destination);
+   node.buffer=buffer;vol.gain.value=.94+.012*j;node.connect(vol);vol.connect(ctx.destination);
    node.start(Math.max(ctx.currentTime,origin+beats[j]));pulses.push(node);
   }
  }else{
-  heart.volume=.9;heart.muted=false;
+  heart.volume=1;heart.muted=false;
   try{heart.currentTime=0;heart.play()?.catch(()=>{})}catch{}
  }
 }
 function scene(name){
  state=page.dataset.state=name;
+ coast=0;
+ if(name==='field'){arrived=clock;lastTouch=clock-2.1;down=null}
  back.querySelector('span').textContent=h<0?'重播':'返回玫瑰';
  $('final').setAttribute('aria-hidden',String(name!=='field'));
  cover.hidden=name!=='film';
@@ -254,7 +257,8 @@ function charge(){
 function pointer(e){
  if(e.isPrimary===false||state!=='rose'&&state!=='field')return;
  if(e.cancelable)e.preventDefault();
- down={id:e.pointerId,l:e.clientX,r:e.clientY,ox:cx,oy:cy,moved:false};
+ if(state==='field'){cx=x;cy=y;coast=0;lastTouch=clock}
+ down={ix:e.clientX,stamp:performance.now(),id:e.pointerId,l:e.clientX,r:e.clientY,ox:cx,oy:cy,moved:false};
  try{e.currentTarget.setPointerCapture(e.pointerId)}catch{}
  if(state==='rose'){
   if(!muted)prepareFx();
@@ -269,11 +273,19 @@ function drag(e){
  if(!down.moved&&Math.hypot(dx,dy)<13)return;
  if(!down.moved){const p=down;p.moved=true;if(hold){calm();down=p}}
  let field=state==='field';
+ if(field){
+   const now=performance.now(),v=(down.ix-e.clientX)/innerWidth*(innerWidth/innerHeight<.88?1.17:2.31)*1000/Math.max(12,now-down.stamp);
+   coast=.57*coast+.43*bound(v,-1.7,1.7);down.stamp=now;down.ix=e.clientX
+ }
  cx=field?down.ox-dx/innerWidth*(innerWidth/innerHeight<.88?1.17:2.31):bound(down.ox-dx/innerWidth*1.56,-.92,.92);
  cy=bound(down.oy+dy/innerHeight*(field?.89:.84),field?-.35:-.27,field?.35:.27);
 }
 function release(e){
  if(down&&down.id===e.pointerId){
+  if(state==='field'){
+   lastTouch=clock;
+   if(!down.moved||performance.now()-down.stamp>96||e.type!=='pointerup'||reduce)coast=0;
+  }
   if(!down.moved&&e.type==='pointerup'&&render.tap)render.tap(e.clientX,e.clientY,clock);
   calm()
  }
@@ -299,8 +311,8 @@ try{
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(page.dataset.mode==='webgl')lite()},{once:true});
 }catch(e){console.warn('Using Canvas for this display.',e.message);lite()}
 function draw(){
- try{render(t,h,clock,x,y,beat,reduce)}catch(e){
-  if(page.dataset.mode==='webgl'){console.warn('Graphics fallback',e);lite();render(t,h,clock,x,y,beat,reduce)}else console.error(e)
+ try{render(t,h,clock,x,y,beat,reduce,heartAge)}catch(e){
+  if(page.dataset.mode==='webgl'){console.warn('Graphics fallback',e);lite();render(t,h,clock,x,y,beat,reduce,heartAge)}else console.error(e)
  }
 }
 function tick(){
@@ -310,7 +322,7 @@ function tick(){
  const now=performance.now(),dt=Math.max(0,(now-last)/1000);last=now;clock+=dt;
  if(down&&!down.moved&&!hold&&down.intent<=now)charge();
  const pos=elapsed();
- let flash=0;
+ let flash=0;heartAge=-1;
  if(state==='film'){
   syncCall(pos);
   t=intro(pos);
@@ -327,7 +339,8 @@ function tick(){
    pulse(idx++);
   }
   const since=idx?pos-beats[idx-1]:100;
-  beat=Math.exp(-since*12)+.58*Math.exp(-Math.pow((since-.16)*24,2))+.43*k;
+  if(idx)heartAge=since;
+  beat=1.14*Math.exp(-since*11)+.66*Math.exp(-Math.pow((since-.16)*24,2))+.43*k;
   progress.setAttribute('stroke-dashoffset',String(1-k));
   flash=.12*shine(pos,.3019,.05,.19)+.14*shine(pos,1.3351,.065,.16)+.16*shine(pos,2.6239,.07,.18);
   if(pos>=flightAt){hold=false;calm();h=0;scene('flight');cx=cy=0}
@@ -337,10 +350,18 @@ function tick(){
   flash=.36*shine(pos,flightAt,.05,.43)+.115*shine(pos,6.1533,.12,.36)+.28*shine(pos,10.1123,.46,.76);
   if(pos>=fieldAt&&state!=='field')scene('field')
  }
+ if(state==='field'&&!down&&!reduce){
+   const step=Math.min(dt,.1),u=bound((clock-lastTouch-2.6)/1.6,0,1),auto=u*u*(3-2*u);
+   cx+=step*(coast+auto*(innerWidth<innerHeight?.046:.071)*(1+.22*Math.sin((clock-arrived)*.38)));
+   cy=bound(cy+step*auto*.006*Math.cos((clock-arrived)*.36),-.35,.35);
+   coast*=Math.exp(-step*5.4)
+ }
  const follow=1-Math.exp(-(state==='field'?11:5)*dt);
  x+=(cx-x)*follow;y+=(cy-y)*follow;
  $('light').style.opacity=String((flash+.18*beat)*(reduce?.26:1));
- const gain=hold?.49:.9;
+ // A slow release makes space for the whale and the two transients in each beat.
+ const duck=state==='film'&&voice?bound((pos-breach+.23)/.21,0,1)*bound((breach+4-pos)/.65,0,1):0;
+ const gain=hold?.245:.9-.56*duck;
  if(Math.abs(active.volume-gain)>.02)active.volume=bound(active.volume+(gain-active.volume)*Math.min(1,dt*8),0,1);
  draw();
 }
