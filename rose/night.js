@@ -1,5 +1,5 @@
 window.night=function(T,scene,rand){
-const U={descent:{value:-1},tick:{value:0},act:{value:0},secret:{value:-1},tex:{value:null},mirror:{value:null},screen:{value:new T.Vector2(1,1)},power:{value:0}};
+const U={impactXZ:{value:new T.Vector4(-.54,.04,1,0)},descent:{value:-1},tick:{value:0},act:{value:0},secret:{value:-1},tex:{value:null},mirror:{value:null},screen:{value:new T.Vector2(1,1)},power:{value:0}};
 const loader=new T.TextureLoader();
 const textures=window.ROSE_TEXTURES||{};
 function tex(key){
@@ -94,13 +94,15 @@ let sky=new T.Mesh(new T.SphereGeometry(110,48,30),new T.ShaderMaterial({uniform
  c+=milk*.74+.97*aur*(1.-smoothstep(1.21,1.55,lat));
  c+=vec3(.25,.15,.18)*exp(-abs(lat)*11.);
  float flight=smoothstep(.3,2.3,secret);
- vec2 uv=vec2(.862+lon*.159155,.52+lat*(.83+1.48*flight));
+ // Match the angular proportions of the far bank across the panorama.
+ float span=3.;
+ vec2 uv=vec2(.862+lon*.159155*span,.519+lat*(.83+.47*flight));
  vec4 rock=texture2D(lake,uv);
- if(aft>0.)rock=mix(rock,texture2D(lake,vec2(.362+rear*.159155,uv.y)),aft);
+ if(aft>0.)rock=mix(rock,texture2D(lake,vec2(.862-.5*span+rear*.159155*span,uv.y)),aft);
  float gray=dot(rock.rgb,vec3(.31,.58,.11));
  vec3 hill=mix(vec3(.004,.008,.025),vec3(.34,.397,.57),pow(gray,1.35))+vec3(.02,.015,.045);
  hill+=aur*.071+vec3(.057,.026,.038)*exp(-abs(lat)*7.);
- float mask=rock.a*lakeLoaded;
+ float mask=rock.a*lakeLoaded*(1.-smoothstep(.048,.184,lat)*flight);
  c=mix(c,hill,mask*smoothstep(-.055,-.010,lat));
  c=mix(c,vec3(.13,.1,.18),.32*exp(-abs(lat)*23.)*mask);
  float mist=exp(-abs(lat-.014)*13.);
@@ -136,21 +138,53 @@ let s=new T.Points(g,new T.ShaderMaterial({uniforms:U,transparent:true,depthWrit
  float z=mix(exp(-d*3.3),.24*exp(-4.*d)+1.25*exp(-90.*d)+1.2*star,glint);
  gl_FragColor=vec4(hue,z);}`}));
 s.frustumCulled=false;s.renderOrder=-10;scene.add(s);
-const water=new T.Mesh(new T.PlaneGeometry(400,400,134,134),new T.ShaderMaterial({uniforms:U,transparent:true,
- vertexShader:`uniform float act; varying vec3 wp;
+// The fine part of the mesh follows the point of contact, even after a long swim.
+const water=new T.Mesh(new T.PlaneGeometry(400,400,166,166),new T.ShaderMaterial({uniforms:U,transparent:true,
+ vertexShader:`uniform float act,descent;uniform vec4 impactXZ;
+ varying vec3 wp;varying vec4 waveState;varying vec2 surge;
  void main(){
-   vec3 pos=position;
-   // Reserve vertices for wave crests in the first few metres.
-   pos.xy*=.024+.976*pow(abs(pos.xy/200.),vec2(1.21));
-   float age=act-5.53;
-   float r=length(pos.xy+vec2(.52,.07));
-   float swell=smoothstep(-.79,-.018,age)*(1.-smoothstep(0.,.49,age));
-   float pike=r-.68-2.41*max(age,0.);
-   pos.z+=.176*swell*exp(-1.1*r*r);
-   pos.z+=smoothstep(-.11,.089,age)*(1.-smoothstep(.27,2.46,age))*(.129*exp(-3.7*pike*pike)+.039*sin(14.*pike)*exp(-.91*abs(pike)));
-   vec4 p=modelMatrix*vec4(pos,1.);wp=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;
+   vec2 grid=position.xy*vec2(1.,-1.);
+   grid*=.035+.965*pow(abs(grid/200.),vec2(6.83));
+   float dive=step(0.,descent);
+   float age=mix(act-5.53,(descent-2.42)*1.34,dive);
+   vec2 axis=impactXZ.zw;
+   vec2 p=grid+impactXZ.xy;
+   float h=0.;
+   waveState=vec4(0.);surge=vec2(0.);
+   if(age>-.77&&age<4.71&&dot(grid,grid)<156.){
+     float t=max(0.,age),a=dot(grid,axis),b=dot(grid,vec2(-axis.y,axis.x));
+     vec2 radii=mix(vec2(1.18,.89),vec2(2.19,1.77),dive);
+     vec2 local=vec2(a,b)/radii;
+     float r=length(local);
+     vec2 dir=local/max(.14,r);
+     float lobe=sin(6.1*dir.x+2.4*dir.y+.51*t)+.58*cos(11.1*dir.y-6.4*dir.x)+.41*sin(14.*dir.x+9.*dir.y);
+     float side=sin(3.3*a+1.7*b-.8*t)*cos(1.9*a-4.3*b+.61*t);
+     float drive=smoothstep(-.17,.14,age)*(1.-smoothstep(.24,3.43,t));
+     float travel=1.68*t+.46*(1.-exp(-3.9*t));
+     float rd=(r-.67-.098*lobe-.11*side)*radii.y;
+     float phase=rd-travel;
+     float crest=exp(-phase*phase*(phase>0.?9.1:4.8));
+     float ridge=exp(-1.89*abs(phase+.48));
+     float rear=smoothstep(.17,.61,t)*exp(-1.72*abs(rd-.69*travel+.12));
+     float wind=sin(9.37*a-7.73*b+2.51*t)*cos(12.41*b+4.34*a-1.69*t);
+     float churn=.82+.19*lobe+.22*side+.14*wind;
+     float pre=smoothstep(-.75,-.07,age)*(1.-smoothstep(.02,.62,t));
+     float base=exp(-1.36*r*r);
+     h=(.218-.099*dive)*pre*base;
+     h+=drive*churn*(.187*crest-.082*ridge+.067*rear*cos(10.2*(rd-.69*travel)));
+     h-=drive*(.122+.057*dive)*exp(-.72*r*r);
+     h+=drive*(.024*side+.022*wind)*exp(-.86*abs(phase));
+     // A narrow breaking lip runs ahead of the slower patches of churn.
+     float disturbed=smoothstep(-.04,.19,age)*(1.-smoothstep(.61,4.67,t));
+     float wake=disturbed*(1.-smoothstep(-.48,.36,phase))*(1.-smoothstep(.27,2.17,abs(rd-.58*travel)));
+     waveState=vec4(phase,drive*churn*(1.-smoothstep(1.53,2.62,abs(phase))),wake,wind);
+     surge=grid/max(.2,length(grid));
+   }
+   wp=vec3(p.x,h,p.y);
+   gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
  }`,
  fragmentShader:nlib+`uniform vec2 screen;uniform sampler2D mirror;varying vec3 wp;
+ varying vec4 waveState;varying vec2 surge;uniform vec4 impactXZ;
  void main(){
  vec2 p=wp.xz;float r=length(p);float d=distance(wp,cameraPosition);
  float dt=max(0.,act-3.);
@@ -163,26 +197,68 @@ const water=new T.Mesh(new T.PlaneGeometry(400,400,134,134),new T.ShaderMaterial
  float rush=exp(-abs(front)*.84)*pulse;
  vec2 u=gl_FragCoord.xy/screen;
  float amp=1./(.63+.045*d);
- float breach=act-5.53;
- float bow=length(p+vec2(.46,0.))-3.46*max(0.,breach);
- float crash=smoothstep(0.,.10,breach)*(1.-smoothstep(.66,2.87,breach))*exp(-.68*abs(bow));
  vec2 off=vec2(.018*chop,.057*rip+.024*chop+.003*wave+.055*sin(14.*front)*rush)*amp;
- off+=crash*vec2(.016*chop,.04*sin(11.*bow));
+ float breach=act-5.53;
+ float age=descent>=0.?(descent-2.42)*1.34:breach;
+ float fade=smoothstep(-.18,.12,age)*(1.-smoothstep(1.3,4.7,age));
+ float foam=0.,face=0.,fleck=0.,swell=0.;
+ vec3 brine=vec3(.15,.24,.34);
+ if(fade>.0&&(waveState.y>.0||waveState.z>.0)){
+   float t=max(0.,age),flow=waveState.y;
+   vec2 basin=p-impactXZ.xy;
+   float phase=waveState.x;
+   float local=flow*exp(-1.57*abs(phase));
+   float wake=waveState.z;
+   vec2 qf=basin-surge*(.62*t+.26*(1.-exp(-4.2*t)));
+   // Stretch the lather downcurrent. Two noise channels shear neighbouring
+   // patches at different rates, holding some back in the trough.
+   vec4 roll=texture2D(tex,(qf*3.19+vec2(2.7,-.71)*t)/256.)-.5;
+   vec2 shear=qf+.133*roll.xy+.077*roll.zw;
+   vec4 cloud=texture2D(tex,(shear*9.4-.88*t)/256.)-.5;
+   vec4 dots=texture2D(tex,(shear*34.+cloud.xy+1.29*t)/256.)-.5;
+   vec2 froth=texture2D(tex,(shear*84.+2.71*dots.xy-.79*t)/256.).rg;
+   float g=phase+roll.x*.21+cloud.y*.13+chop*.27;
+   float crest=exp(-11.1*g*g);
+   float secondary=exp(-7.1*sq(g+.51+.31*t));
+   float height=flow*crest;
+   float rill=.52*sin(g*13.-t*1.4+roll.w*2.6)+.22*sin(g*27.+cloud.w*2.1);
+   float slope=3.56*g*height+rill*(.26*local+.23*wake)+.13*wake*roll.y;
+   vec2 N=surge*slope+vec2(dots.y+chop,dots.x+rip)*(.22*local+.21*wake);
+   vec3 V=normalize(cameraPosition-wp);
+   face=dot(V.xz,N);
+   swell=clamp(.63*local+.71*wake,0.,1.);
+   vec3 eyeN=mat3(viewMatrix)*vec3(N.x,0.,N.y);
+   off+=amp*vec2(.058*eyeN.x+.021*swell*chop,.189*face+.061*wp.y+.064*swell*rip);
+   float frothField=.82*roll.z+.79*cloud.x+.46*cloud.z+.73*dots.z+.47*(froth.y-.5);
+   float curl=.77*height+.46*secondary*flow+.63*wake+.45*local*smoothstep(-.24,.48,waveState.w);
+   float lacuna=smoothstep(.05,.48,frothField+curl*.34-.17);
+   float beads=smoothstep(.67,.95,froth.x)*(.42+.58*max(0.,dots.y));
+   foam=clamp((lacuna+.12+beads)*curl*fade*1.46,0.,.96);
+   // Small pearly foam islands spilling over the advancing edge.
+   vec3 spray=texture2D(tex,(basin*157.+cloud.xy*5.4+dots.xy*3.1-t*5.1*surge)/256.).rgb;
+   float tuft=smoothstep(.05,.57,dots.y+.79*cloud.y+.92*(froth.x-.36)+.86*(spray.b-.5));
+   float tip=flow*exp(-6.3*sq(g-.126))*(.5+.5*smoothstep(-.08,.18,wp.y));
+   float fringe=clamp((.25+.83*tuft)*tip*fade,0.,.91);
+   foam+=fringe*(1.-foam);
+   float wet=.58+.32*cloud.w+.31*dots.x+.53*(froth.y-.5)+.38*face;
+   brine=mix(vec3(.117,.193,.318),vec3(.84,.925,.99),clamp(wet,0.,1.));
+   brine=mix(brine,vec3(.75,.856,.921)*(.63+.51*spray.g),fringe);
+   fleck=smoothstep(.66,.95,cloud.x+froth.x*.52+.34*dots.x+.51*face)*swell*.44;
+ }
  vec3 c=texture2D(mirror,clamp(vec2(u.x,1.-u.y)+off,vec2(.001),vec2(.999))).rgb;
  c=c*vec3(.57,.47,.62)+vec3(.009,.009,.024)+(.062*rip+.029*chop);
  c+=mix(vec3(.31,.084,.106),vec3(.08,.11,.28),smoothstep(5.,10.,act))*exp(-r*.53)*(.67+1.45*rip);
  float ring=pow(.5+.5*cos(10.*front+1.8*rip),14.);
  vec3 tidal=mix(vec3(.28,.64,1.),vec3(1.,.52,.57),.5+.5*cos(1.8*r+1.4*rip));
  c+=tidal*(ring+.13)*rush*(.88+.83*rip);
- c+=mix(vec3(.36,.74,1.),vec3(1.,.46,.29),smoothstep(.2,1.3,breach))*crash*(.2+pow(.5+.5*cos(15.*bow+2.*rip),9.));
- float whitening=smoothstep(.035,.29,breach)*(1.-smoothstep(1.3,3.1,breach));
- float froth=length(p+vec2(.63,-.03))-.69-1.37*max(breach,0.)+.41*rip;
- c+=mix(vec3(.18,.55,.83),vec3(.84,.88,1.),rip+.5)*whitening*(.29+smoothstep(.09,.24,rip+chop))*(exp(-abs(froth)*2.5)+.4*exp(-abs(froth+1.5)*3.6));
  float wake=pow(.5+.5*cos(r*11.-tick*2.7+1.43*rip),22.)*exp(-r*.78);
  c+=vec3(.91,.43,.275)*wake*(.9+rip)*(.035+.35*smoothstep(2.98,3.47,act)+.58*pulse+.5*power);
  float mist=exp(-sq(.9*p.x)-sq(.46*p.y))*.21;
  c+=mix(vec3(.62,.21,.30),vec3(.28,.52,.94),smoothstep(5.,10.,act))*mist*(1.+power+1.35*chop);
  c+=vec3(.45,.29,.32)*max(0.,chop+1.2*rip-.41)*1.2;
+ c*=clamp(1.-.29*swell+.69*face,.41,1.19);
+ c+=vec3(.09,.18,.27)*max(0.,face);
+ c=mix(c,brine,foam)+vec3(.46,.71,.84)*fleck;
  gl_FragColor=vec4(c,1.-smoothstep(2.56,4.25,descent));
  }`}));
 water.rotation.x=-Math.PI/2;scene.add(water);

@@ -26,6 +26,92 @@ window.cinema=function(canvas){
  const sea=makeOcean(T,scene,U);
  const ends=[new V(),new V()],target=new V(),dv=new V(),down=new V(0,0,0);
  let width=0,height=0,sw=0,sh=0,dpr=0,scale=1,frames=[],prev=0,budget=1,mirrorScale=.45,good=0,mirrorFrame=0,lastReflectT=-1,lastReflectH=-1;
+ // Preserve the multisampled frame. Only the two scattered light lobes
+ // use reduced targets, so eyes, droplets and filaments stay in focus.
+ function filmLight(){
+   const screenScene=new T.Scene(),flat=new T.OrthographicCamera(-1,1,1,-1,0,1);
+   const plane=new T.PlaneGeometry(2,2);
+   const half=new T.WebGLRenderTarget(1,1,{depthBuffer:false}),wide=half.clone();
+   let frame,fw=0,fh=0;
+   const uv0=new T.Vector2(),uni={
+     raw:{value:null},small:{value:half.texture},soft:{value:wide.texture},unit:{value:new T.Vector2()},stamp:U.tick,
+     colorMix:{value:new T.Vector3()}, noiseTex:U.tex
+   };
+   function pass(fragmentShader){
+      return new T.ShaderMaterial({uniforms:uni,depthTest:false,depthWrite:false,
+       vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
+       fragmentShader:`varying vec2 v;uniform vec2 unit;uniform sampler2D raw,small,soft,noiseTex;uniform vec3 colorMix;uniform float stamp;\n`+fragmentShader});
+   }
+   const scatter=pass(`
+     vec3 l(vec2 delta){
+       vec3 c=texture2D(raw,v+delta*unit).rgb;
+       float x=max(c.b*.87,max(c.g,c.r*.91));
+       return c*(.12+.88*smoothstep(.35,.95,x));
+     }
+     void main(){
+       vec3 b=l(vec2(0.))*.2;
+       b+=.1*(l(vec2(-1.,-1.))+l(vec2(1.,-1.))+l(vec2(1.,1.))+l(vec2(-1.,1.)));
+       b+=.1*(l(vec2(-2.7,0.))+l(vec2(2.7,0.))+l(vec2(0.,-2.7))+l(vec2(0.,2.7)));
+       gl_FragColor=vec4(b,1.);
+     }`);
+   const halo=pass(`
+     void main(){
+       vec3 c=texture2D(small,v).rgb*.2;
+       for(int i=0;i<8;i++){
+         float a=float(i)*.785398;
+         c+=texture2D(small,v+vec2(cos(a),sin(a))*unit*6.).rgb*.10;
+       }
+       gl_FragColor=vec4(c,1.);
+     }`);
+   const finish=pass(`
+     void main(){
+       vec3 c=texture2D(raw,v).rgb;
+       vec2 p=v-.5;
+       float wet=colorMix.y;
+       vec2 r=unit*14.;
+       vec3 wide=texture2D(soft,v).rgb*.32;
+       wide+=.17*(texture2D(soft,v+vec2(r.x,.0)).rgb+texture2D(soft,v-vec2(r.x,.0)).rgb
+          +texture2D(soft,v-vec2(0.,r.y)).rgb+texture2D(soft,v+vec2(0.,r.y)).rgb);
+       vec3 nearGlow=texture2D(small,v).rgb;
+       vec3 air=.33*nearGlow+.65*wide;
+       float lum=dot(c,vec3(.25,.63,.12));
+       vec3 base=mix(c,vec3(lum),.075+.069*wet);
+       base=(base-.145)*(1.058+.049*wet)+.138;
+       base*=mix(vec3(.986,.995,1.01),vec3(.86,1.013,1.025),wet*(1.-smoothstep(.1,.77,lum)));
+       base+=vec3(.002,.012,.03)*wet*(1.-lum);
+       base+=air*(.39+.32*wet)*(1.-.78*base);
+       base*=1.-(.19+.16*wet)*smoothstep(.058,.59,dot(p,p));
+       base-=.115*max(base-.79,vec3(.0));
+       float grain=fract(52.982*fract(dot(gl_FragCoord.xy+mod(stamp*43.,500.),vec2(.06711056,.00583715))));
+       vec3 finalColor=mix(c,base+(.009+.003*wet)*(grain-.5),colorMix.x);
+       gl_FragColor=vec4(finalColor,1.);
+     }`);
+   const quad=new T.Mesh(plane,scatter);quad.frustumCulled=false;screenScene.add(quad);
+   let active=true;
+   return (mix,wet)=>{
+     if(!active||mix<.001)return;
+     try{
+       if(sw!==fw||sh!==fh){
+         fw=sw;fh=sh;
+         if(frame)frame.dispose();
+         frame=new T.FramebufferTexture(sw,sh);
+         frame.minFilter=frame.magFilter=T.LinearFilter;frame.needsUpdate=true;
+         uni.raw.value=frame;
+         const factor=Math.max(3,Math.ceil(Math.max(sw,sh)/646));
+         half.setSize(Math.max(1,Math.floor(sw/factor)),Math.max(1,Math.floor(sh/factor)));
+         wide.setSize(Math.max(1,Math.floor(sw/(factor*3))),Math.max(1,Math.floor(sh/(factor*3))));
+       }
+       const k=Math.min(2.6,Math.max(.84,Math.min(sw,sh)/585));
+       uni.unit.value.set(k/sw,k/sh);
+       uni.colorMix.value.set(mix,wet,0);
+       renderer.copyFramebufferToTexture(uv0,frame);
+       for(const [mat,layer] of [[scatter,half],[halo,wide],[finish,null]]){
+         quad.material=mat;renderer.setRenderTarget(layer);renderer.render(screenScene,flat)
+       }
+     }catch(err){renderer.setRenderTarget(null);active=false;console.warn('Optical pass',err)}
+   }
+ }
+ const finishFrame=filmLight();
  function size(){
    width=innerWidth;height=innerHeight;
    dpr=min(devicePixelRatio||1,3,Math.sqrt(3520000/(width*height)))*scale;
@@ -62,6 +148,12 @@ window.cinema=function(canvas){
      const salute=sm(0,1.23,fall)*(1-sm(1.23,3.1,fall));
      v.pitch=mix(v.pitch,-.64,sm(.52,3.39,fall))+.26*salute+.61*sm(3.25,6.68,fall);
      v.y=mix(v.y,.14,sm(.97,3.33,fall))+.47*salute+2.69*sm(3.28,4.57,fall)-1.67*sm(4.57,7.4,fall);
+   }
+   if(U.impactXZ){
+     if(v&&fall>=0){
+       const hx=cos(v.heading),hz=sin(v.heading);
+       U.impactXZ.value.set(v.x+1.91*hx,v.z+1.91*hz,hx,hz);
+     }else U.impactXZ.value.set(-.54,.04,1,0);
    }
    env.sky.visible=env.stars.visible=fall<4.61;
    sea(v,fall,clock,budget,sh);
@@ -138,10 +230,11 @@ window.cinema=function(canvas){
        camera.position.lerp(dv.set(v.x+near*sin(sweep),.39+.41*sm(2.66,3.52,fall),v.z+near*cos(sweep)),push);
        target.lerp(dv.set(v.x+.31*cos(v.heading),max(1.13,v.y-.21),v.z+.31*sin(v.heading)),push);
        const settle=sm(4.68,10.,fall);
-       const range2=mix(range,max(4.25/aspect,3.32)/ratio*(1+.061*sin(seaAge*.4)),settle);
-       const a2=az+(.11*sin(seaAge*.55)-.055*seaAge)*slow*settle;
-       const y2=mix(2.22,2.68+.53*sin(seaAge*.33),settle);
-       camera.position.lerp(dv.set(v.x+sin(a2)*range2,max(.73,y2-sin(dip)*range2+.27*sin(seaAge*.78)),v.z+cos(a2)*range2),waterline);
+       const driftIn=sm(9.8,17.,seaAge)*(1.-sm(19.,30.,seaAge));
+       const range2=mix(range,max(4.18/aspect,3.39)/ratio*(1+.057*sin(seaAge*.38)-.128*driftIn),settle);
+       const a2=az+(.086*sin(seaAge*.45)-.042*seaAge)*slow*settle;
+       const y2=mix(2.22,2.64+.43*sin(seaAge*.33)-.42*driftIn,settle);
+       camera.position.lerp(dv.set(v.x+sin(a2)*range2,max(1.33,y2-sin(dip)*range2+.27*sin(seaAge*.78)),v.z+cos(a2)*range2),waterline);
        target.lerp(dv.set(v.x,mix(2.26,1.94+.13*tall+.13*sin(seaAge*.33),settle),v.z),waterline);
      }
    }
@@ -165,8 +258,12 @@ window.cinema=function(canvas){
     rose.rose.visible=visible;
     }
    mirrorFrame++;env.water.visible=fall<4.25;
+   // At the surface crossing the lake is a translucent veil, no longer a solid occluder.
+   env.water.material.depthWrite=fall<3.16;
    pix.value=native;U.screen.value.set(sw,sh);
    renderer.render(scene,camera);
+   const optical=(h<0?sm(4.77,5.58,t)*(1.-sm(8.6,10.44,t)):sm(1.91,2.61,fall));
+   if(optical>.0)finishFrame(optical,sm(3.1,4.94,fall));
    const now=performance.now();
    // React before the bloom. Ignore isolated stalls and background-tab time.
    if(prev&&now-prev<1100)frames.push(now-prev);

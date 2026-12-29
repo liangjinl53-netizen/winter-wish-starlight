@@ -341,113 +341,192 @@ window.surgeFX=function(T,scene,U){
    return max(0.,t*(impulse-3.68*t))*(1.-.135*id);
  }
  `;
- const sheet=new T.PlaneGeometry(1,1,360,22);
+ // Separate launch bands travel down the spine. Every strip and every
+ // droplet samples the same launch field. The peaks fall under gravity.
+ const hydro=shared+`
+  uniform float descent;
+  float plunge(){return step(0.,descent);}
+  float since(float a,float id){
+    return act-5.53-id*(.39+.19*plunge())-.043*sin(6.*a+id)-.018*sin(17.*a-id);
+  }
+  vec4 jet(float a,float id){
+    float m=a+id*1.84;
+    float b=.5+.5*sin(4.*m+.84*cos(9.*m));
+    float n=.47+.18*sin(5.*m)+.154*sin(12.*m-1.)+.11*cos(m*23.)+.074*sin(m*42.)+.04*cos(m*89.);
+    float side=abs(cos(a));
+    float front=smoothstep(.56,.99,sin(a));
+    float power=(.455+.54*side+.14*b-.092*front)*(1.-.095*id);
+    float up=power*(2.65+2.61*n+1.04*b+.45*plunge());
+    float outflow=.84+.84*n+.43*side+.37*cos(9.*m+.4);
+    return vec4(up,outflow,.46+.12*id+.32*n,n);
+  }
+  vec3 center(float id){
+    return vec3(-.51-id*(.19+.31*plunge()),0.,.07+.085*id);
+  }
+  vec3 shoot(float a,float id,float r,float y){
+    return center(id)+vec3(r*cos(a),y,.9*r*sin(a));
+  }
+ `;
+ const sheet=new T.PlaneGeometry(1,1,420,22);
  const walls=[];
  for(let id=0;id<3;id++){
-   const wall=add(sheet,shared+`
+   const wall=add(sheet,hydro+`
     varying vec4 film;
+    varying vec3 w;
     void main(){
-     float id=${id}.0;
-     float a=6.283185*uv.x+id*.71;
-     float dt=act-5.52-.56*id;
-     float t=max(0.,dt-.038*sin(11.*a));
-     float v=uv.y;
-     float rag=teeth(a,t+id);
-     float h=curtain(a,t,id);
-     float r=.53+.28*t+.16*rag+.17*id+v*v*t*(.41+.99*rag)+.076*sin(a*23.+v*8.+id)*v;
-     float x=-.445-id*.29+r*cos(a);
-     float z=.08+.75*r*sin(a)+.08*sin(a*9.+2.*t)*v;
-     vec3 p=vec3(x,h*v*(1.-.13*smoothstep(.83,1.,v))+.003,z);
-     film=vec4(a,v,smoothstep(.0,.096,h)*(1.-smoothstep(.44,1.32,t)),t+id);
-     gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+      float id=${id}.0;
+      float a=6.283185*uv.x+id*.75;
+      float u=uv.y,t=max(0.,since(a,id));
+      vec4 J=jet(a,id);
+      float grad=.17+.83*u;
+      float v=t*(.42+.58*grad);
+      float roll=smoothstep(.12,.74,t);
+      float flap=sin(17.*a+4.*u+id+sin(a*32.))*.058+.031*cos(51.*a-2.*u+id);
+      float lip=smoothstep(.68,1.,u);
+      float r=J.z+.09*t+J.y*v*(.39+.53*u*u)+.15*roll*lip+flap*(.51+u);
+      float h=max(0.,u*(v*(J.x*(.81+.19*grad)-4.14*v))+.06*u);
+      h*=1.-.37*lip*roll;
+      h+=u*flap*min(1.,3.5*t); h*=.81;
+      vec3 p=shoot(a+.022*sin(9.*a+id)*u,id,r,h-.036);
+      w=(modelMatrix*vec4(p,1.)).xyz;
+      float open=smoothstep(.0,.096,t)*(1.-smoothstep(.36,1.03,t))*smoothstep(.21,1.01,distance(w,cameraPosition));
+      film=vec4(a,u,open*smoothstep(.006,.14,h),t);
+      gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
     }`,`
-    varying vec4 film;
-    uniform float intensity;uniform sampler2D tex;
-    void main(){
-      float a=film.x,v=film.y;
-      vec2 p=vec2(a*13.+3.*v,v*6.4-film.w*5.);
-      float n=texture2D(tex,p/256.).r*.47+texture2D(tex,(p*3.6+11.)/256.).g*.28+
-       texture2D(tex,p*.052).b*.16+texture2D(tex,p*.16).r*.09;
-      float lace=smoothstep(.47,.63,n+.082*v);
-      float foam=smoothstep(.85-.25*n,.97,v)+.53*lace;
-      float alpha=film.z*smoothstep(.091+.377*v,.64+.055*v,n)*(1.-smoothstep(.76,1.,v)*.84);
-      vec3 c=mix(vec3(.035,.17,.36),vec3(.30,.75,.98),n+v*.22);
-      c=mix(c,vec3(.97,.93,1.),clamp(.88*foam+.51*pow(n,3.),0.,1.));
-      c+=vec3(.24,.084,.083)*max(cos(a),0.);
-      gl_FragColor=vec4(c,alpha*(.48+.26*foam)*intensity);
-    }`,8+id);
+     uniform float intensity;uniform sampler2D tex;
+     varying vec4 film;varying vec3 w;
+     void main(){
+       float a=film.x,u=film.y,t=film.w;
+       vec2 p=vec2(14.7*a+1.46*sin(12.*a)+2.*u,u*4.4-2.1*t);
+       vec2 shift=texture2D(tex,p*.0022).rg-.5;
+       p+=shift*1.81;
+       float cloud=texture2D(tex,p/256.).g;
+       float layer=texture2D(tex,p*.0123).b;
+       float grit=texture2D(tex,p*.041).r;
+       float fine=texture2D(tex,p*.156).g;
+       float noise=.38*cloud+.30*layer+.21*grit+.11*fine;
+       float neck=smoothstep(.47,.9,u);
+       float threshold=.168+.205*u+.214*neck+.168*t;
+       float lace=smoothstep(threshold-.046,threshold+.09,noise)*(1.-smoothstep(.83,1.,u));
+       float granular=smoothstep(.31,.68,noise+.07*neck+.14*layer-.12*shift.y);
+       vec3 N=normalize(cross(dFdx(w),dFdy(w))+vec3(1.e-8));
+       N=normalize(N+.27*vec3(grit-.5,fine-.5,layer-.5));
+       vec3 eye=normalize(cameraPosition-w);
+       float rim=pow(1.-min(1.,abs(dot(N,eye))),2.);
+       float sheen=pow(max(0.,1.-abs(reflect(-eye,N).y-.22)),9.);
+       float light=.16+.45*u+.19*cos(a-1.)+.28*cloud;
+       vec3 body=mix(vec3(.032,.087,.154),vec3(.27,.49,.65),light);
+       body+=vec3(.65,.81,.91)*(.47*rim+sheen*.6);
+       vec3 crest=mix(vec3(.25,.34,.47),vec3(.86,.924,1.),light*.75+grit*.35);
+       crest+=vec3(.11,.049,.047)*smoothstep(-.65,.53,cos(a));
+       vec3 c=mix(body,crest,.2+.7*granular);
+       c+=vec3(.93,.95,1.)*.46*smoothstep(.65,.92,layer*.22+fine*.78)*(.4+.6*neck);
+       gl_FragColor=vec4(c,film.z*lace*(.56+.35*granular)*intensity);
+     }`,8+id);
+   wall.material.extensions.derivatives=true;
    walls.push(wall)
  }
- const spray=add(seeds(23500),shared+`
-  attribute vec3 j;
-  varying vec4 v;
-  varying vec2 streak;
-  void main(){
-    float a=position.x*6.28318;
-    float p=position.y;
-    float id=floor(3.*position.z);
-    float mist=step(.74,j.z);
-    float fan=.25+.75*abs(cos(a));
-    float dt=act-5.516-.56*id-.14*j.x-.15*p-.035*sin(11.*a);
-    float t=max(0.,dt);
-    float r=.52+.14*id+.2*teeth(a,t+id)+t*(.52+j.y*1.73+.19*mist);
-    float vertical=(2.74+2.69*teeth(a,id+1.17*t)+.61*sin(4.*a)+1.78*p)*fan*(1.-id*.095);
-    float y=t*(vertical-3.67*t);
-    float vx=cos(a)*(.52+1.73*j.y),vy=vertical-7.34*t;
-    vec3 pos=vec3(-.445-.29*id+r*cos(a),y,.18+.78*r*sin(a));
-    float nearDrop=step(.974,j.x);
-    if(nearDrop>.5){
-      pos.x*=.58;pos.z=.37+t*(1.31+2.27*j.z);
-      pos.y+=t*(1.31-.3*t);
-    }
-    vec4 c=modelViewMatrix*vec4(pos,1.);
-    gl_Position=projectionMatrix*c;
-    float depth=max(.32,-c.z);
-    float size=.009+.022*j.y*j.y+.011*p+mist*.148+.008*nearDrop;
-    gl_PointSize=clamp(screen.y*size*stride/depth,1.,mist>.5?58.:38.);
-    v=vec4(smoothstep(.001,.088,pos.y)*smoothstep(.27,1.12,depth)*smoothstep(.001,.065,t)*
-     (1.-smoothstep(1.09,2.04,t))*intensity,j.y,mist,nearDrop);
-    streak=vec2(atan(vx,vy+.0001),.58+.28*(1.-min(1.,abs(vy)*.26)));
-  }`,`
-  varying vec4 v;
-  varying vec2 streak;
-  void main(){
-    vec2 q=gl_PointCoord*2.-1.;
-    float sx=sin(streak.x),cx=cos(streak.x);
-    vec2 w=vec2(cx*q.x+sx*q.y, cx*q.y-sx*q.x);w.x/=streak.y;
-    float d=dot(w,w);
-    float glint=exp(-21.*dot(q+vec2(.24,.39),q+vec2(.24,.39)));
-    vec3 tint=mix(vec3(.24,.62,.94),vec3(1.,.94,1.),v.y*.8);
-    vec3 col=tint*(.78+.27*q.y)+glint+.45*exp(-8.*abs(d-.65));
-    float alpha=(1.-smoothstep(.44,1.,d))*(.45+.4*v.y);
-    if(v.z>.5){alpha=.132*exp(-4.4*dot(q,q));col=vec3(.60,.79,1.);}
-    gl_FragColor=vec4(col,v.x*alpha);
-  }`,12,true);
-
- // Water torn from the lip hangs in dense, aerated clouds before falling.
- const foam=add(seeds(9600),shared+`
- attribute vec3 j;
- varying vec3 v;
- void main(){
-   float id=floor(position.z*3.);
-   float t=max(0.,act-5.52-.56*id-.033*sin(position.x*69.));
-   float a=position.x*6.283185;
-   float v0=.44+.56*sqrt(position.y);
-   float r=.53+.28*t+.16*teeth(a,t+id)+.17*id+v0*v0*t*(.41+.99*teeth(a,t+id));
-   float height=curtain(a,t,id);
-   vec3 p=vec3(-.445-.29*id+cos(a)*r,height*v0,.08+.75*r*sin(a));
-   p+=(j-.5)*(.13+v0*t*.59);
-   vec4 eye=modelViewMatrix*vec4(p,1.);
-   gl_Position=projectionMatrix*eye;
-   gl_PointSize=clamp((.012+.101*j.z*j.z)*screen.y/max(.48,-eye.z)*stride,1.,45.);
-   v=vec3(j.z,j.x,smoothstep(.0,.19,height)*smoothstep(.0,.09,p.y)*(1.-smoothstep(.68,1.2,t))*intensity);
- }`,`
- varying vec3 v;
- void main(){
-   vec2 q=gl_PointCoord*2.-1.;
-   vec3 col=mix(vec3(.36,.74,.97),vec3(1.,.93,.99),v.y);
-   gl_FragColor=vec4(col,v.z*exp(-dot(q,q)*3.5)*(.86-.58*v.x));
- }`,11,true);
+ const spray=add(seeds(23500),hydro+`
+   attribute vec3 j;
+   varying vec4 color;
+   varying vec3 stretch;
+   void main(){
+     float id=floor(position.z*3.);
+     float a=6.283185*position.x;
+     float seed=position.y;
+     float spume=step(.91,seed);
+     float flock=floor(a*12.)/12.+.043;
+     a=mix(a,flock,.25+.54*j.x);
+     vec4 J=jet(a,id);
+     float t=max(0.,since(a,id)-.03-.21*pow(j.x,2.));
+     float wind=.12*cos(a*17.)+.19*(j.x-.5);
+     float speed=J.y*(.64+.92*j.y)+.61*spume;
+     float vy=J.x*(.55+.66*seed)+.85*(j.z-.37)+.48*spume;
+     float drag=t/(1.+.36*t);
+     float r=J.z+speed*drag+.22*(j.y-.5);
+     float y=t*(vy-4.05*t)+.086*j.x;
+     vec3 p=shoot(a+wind*t,id,r,y);
+     vec3 vel=vec3(cos(a)*speed,vy-8.1*t,.9*sin(a)*speed);
+     vec4 view=modelViewMatrix*vec4(p,1.);
+     vec3 mot=mat3(modelViewMatrix)*vel;
+     vec2 dir=vec2(mot.x,-mot.y)+vec2(view.x,-view.y)*(mot.z/max(.22,-view.z));
+     float depth=max(.44,-view.z);
+     float diam=.004+.027*pow(j.z,3.)+.005*(1.-seed);
+     float scale=screen.y*stride/depth;
+     float thick=diam*scale;
+     float span=min(.016*length(dir),.051)*scale*.48;
+     gl_PointSize=clamp(thick+span,1.,42.);
+     gl_Position=projectionMatrix*view;
+     stretch=vec3(normalize(dir+vec2(.0002)),clamp((thick+.7)/(thick+span+.5),.19,1.));
+     vec3 c=mix(vec3(.39,.59,.75),vec3(.92,.956,1.),j.y);
+     c+=vec3(.19,.122,.093)*(.5+.5*cos(a-.1))*j.z;
+     float mask=smoothstep(.0,.083,t)*smoothstep(.016,.133,y)*(1.-smoothstep(1.07,1.84,t))*smoothstep(.65,1.52,depth);
+     color=vec4(c,intensity*mask*(.44+.46*j.x)*clamp(thick+.31,.25,1.));
+   }`,`
+    varying vec3 stretch;varying vec4 color;
+    void main(){
+      vec2 p=2.*gl_PointCoord-1.;
+      vec2 q=vec2(dot(p,stretch.xy),dot(p,vec2(stretch.y,-stretch.x))/stretch.z);
+      float d=dot(q,q);
+      float sheen=exp(-15.*dot(q+vec2(.24,.18),q+vec2(.24,.18)));
+      gl_FragColor=vec4(color.rgb*(.87-.15*p.y+.49*sheen),color.w*(1.-smoothstep(.19,1.,d)));
+    }`,13,true);
+ const foam=add(seeds(9600),hydro+`
+    attribute vec3 j; varying vec4 shade;
+    void main(){
+      float id=floor(position.z*3.);
+      float a=6.283185*position.x;
+      float t=max(0.,since(a,id)-.052*j.z);
+      vec4 J=jet(a,id);
+      float u=position.y;
+      float v=t*(.64+.36*u);
+      float height=max(0.,v*(J.x*(.76+.19*u)-4.11*v));
+      float r=J.z+v*(.44+.68*u)*J.y+.18*t+.29*(j.y-.5);
+      float y=height*(.23+.68*u)+.119+.052*J.w;
+      vec3 p=shoot(a,id,r,y);
+      p+=(j-.5)*(.17+.56*t);
+      vec4 c=modelViewMatrix*vec4(p,1.);
+      gl_Position=projectionMatrix*c;
+      gl_PointSize=clamp((.019+.162*j.z*j.z+.034*t)*screen.y*stride/max(.75,-c.z),1.36,44.);
+      float life=smoothstep(.0,.094,t)*(1.-smoothstep(.36,1.39,t))*smoothstep(.004,.087,p.y)*smoothstep(.71,1.94,-c.z);
+      vec3 cool=mix(vec3(.26,.39,.51),vec3(.875,.94,1.),.38*j.x+.205*u+.21*J.w+.23*min(height,1.));
+      shade=vec4(cool,intensity*life*(.77-.47*j.z));
+    }`,`
+      varying vec4 shade;void main(){
+       vec2 q=gl_PointCoord*2.-1.;
+       gl_FragColor=vec4(shade.rgb,shade.a*exp(-3.8*dot(q,q)));
+      }`,11,true);
+ // Low, wind-sheared aerosol lingers after the heavier water comes down.
+ const beforeMist=seed;const vapor=add(seeds(570),hydro+`
+   attribute vec3 j;
+   varying vec4 lift;
+   void main(){
+     float id=floor(position.z*3.);
+     float a=6.283185*position.x;
+     vec4 J=jet(a,id);
+     float t=max(0.,since(a,id)-.12*j.x);
+     float s=position.y;
+     float y=.016+max(.0,t*(.68*J.x*s+.51-1.47*t))+.21*j.z;
+     float r=J.z+t*J.y*(.41+.61*j.y);
+     vec3 p=shoot(a,id,r,y);
+     p.x+=.18*t*t;
+     vec4 v=modelViewMatrix*vec4(p,1.);
+     gl_Position=projectionMatrix*v;
+     float size=min(.77,.074+.36*j.z+.192*t);
+     gl_PointSize=clamp(size*screen.y*stride/max(.8,-v.z),2.,114.);
+     float life=smoothstep(.08,.38,t)*(1.-smoothstep(.52,2.07,t));
+     lift=vec4(intensity*life*smoothstep(.13,.27,y)*smoothstep(1.26,2.67,-v.z),j.x,t,J.w);
+   }`,`
+   varying vec4 lift;
+   uniform sampler2D tex;
+   void main(){
+      vec2 px=gl_PointCoord*2.-1.;
+      vec2 at=px*.013+vec2(lift.y,lift.z*.005);
+      float k=.62*texture2D(tex,at).r+.38*texture2D(tex,at*3.8).b;
+      vec3 col=mix(vec3(.49,.61,.77),vec3(.79,.89,.98),k);
+      gl_FragColor=vec4(col,.29*lift.x*exp(-3.1*dot(px,px))*smoothstep(.15,.67,k));
+   }`,12,true);
+ seed=beforeMist;
  // The breach wave travels across the lake. Later waves open from the core
  // of the bouquet in camera-facing planes and respond to each audio transient.
  const rings=add(seeds(11400),shared+`
@@ -561,12 +640,12 @@ window.surgeFX=function(T,scene,U){
     root.scale.set(2.19,.87,1.77);
     root.position.set(v.x+1.91*Math.cos(v.heading),0,v.z+1.91*Math.sin(v.heading));
   }else{root.position.set(0,0,0);root.scale.setScalar(1);root.rotation.y=0}
-  local.ageBeat.value=age;local.intensity.value=quiet?.62:1;
+  local.ageBeat.value=age;local.intensity.value=(quiet?.62:1)*(landing?1.-Math.min(1,Math.max(0,(fall-3.41)/.54)):1.);
   const full=t<.001,wet=!!landing||t>=5.505&&t<9.52;
   for(const m of walls)m.visible=wet||full;
-  foam.visible=spray.visible=wet||full;
+  vapor.visible=foam.visible=spray.visible=wet||full;
   fountains.visible=full||h<0&&t>10.51&&t<13.8;
-  rings.visible=full||h<0&&(age>=0||t>5.51&&t<7.1||t>14.82&&t<16.43);
+  rings.visible=full||h<0&&(age>=0||t>14.82&&t<16.43);
   petals.visible=full||h<0&&t>10.24&&t<21.02;
   const q=quality<.27?.56:quality<.69?.82:1;
   local.stride.value=Math.min(1.38,1/Math.sqrt(q));
