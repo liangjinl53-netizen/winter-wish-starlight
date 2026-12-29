@@ -12,8 +12,19 @@ window.cinema=function(canvas){
  light.position.set(-1.5,3,2);scene.add(light,hemi);
  const splash=dust(T,scene,U,rand),fx=surgeFX(T,scene,U);
  const meadow=createMeadow(scene),whale=starWhale(T,scene,U,rose.faces);
- const valley=roseValley(),pan=valley.webgl(T,scene);
- const target=new V(),dv=new V(),down=new V(0,0,0);
+ // The path and the camera are continuous beyond the end of the audio track.
+ function voyage(h,tall,quiet){
+   const rate=quiet?.41:1;
+   const q=max(0,h-1.)*rate,walk=q+exp(-q)-1,turn=.176*walk;
+   const scale=1.76-.20*tall,swim=sm(0,2.57,h);
+   const heading=turn+.12*sin(q*.75);
+   const pitch=(.24+.54*tall)*(1-sm(2.,6.,q))+.31*sin(.75*q+.41)+.08*sin(1.55*q);
+   const x=10.8*sin(turn),z=10.8*(1-cos(turn));
+   const y=mix(2.91,4.11+.45*tall,swim)+.93*sin(.75*q-.91)*swim+.58*sin(.34*q)*swim;
+   return {x,y,z,heading,pitch,scale,q,swim}
+ }
+ const sea=makeOcean(T,scene,U);
+ const ends=[new V(),new V()],target=new V(),dv=new V(),down=new V(0,0,0);
  let width=0,height=0,sw=0,sh=0,dpr=0,scale=1,frames=[],prev=0,budget=1,mirrorScale=.45,good=0,mirrorFrame=0,lastReflectT=-1,lastReflectH=-1;
  function size(){
    width=innerWidth;height=innerHeight;
@@ -23,7 +34,7 @@ window.cinema=function(canvas){
    renderer.setSize(sw,sh,false);rt.setSize(Math.floor(sw*mirrorScale),Math.floor(sh*mirrorScale));
    mirrorFrame=0;camera.aspect=width/height; mirror.aspect=camera.aspect;
  }
- function render(t,h,clock,yaw,dip,beat,quiet=false,heartAge=-1){
+ function render(t,h,clock,yaw,dip,beat,quiet=false,heartAge=-1,fall=-1){
    if(width!==innerWidth||height!==innerHeight)size();
    const aspect=width/height,portrait=aspect<.88,
    impact=sm(2.78,3.8,t),reveal=sm(5.85,9.63,t),pull=1-pow(1-sm(10.45,14.66,t),2.2),
@@ -33,18 +44,32 @@ window.cinema=function(canvas){
    if(portrait)dist=max(2.24/(ratio*aspect),3.24/ratio);
    const center=2.02,coverD=.794/(ratio*min(.33,aspect*.581));
    // The camera follows only part of the fall, leaving the impact in view.
-   const fall=clamp(t/3),dropY=center*(1-.13*fall-.87*fall*fall)+.031*sin(clock*2.2)*(1-fall);
-   splash(t);fx(t,h,heartAge,budget,quiet);
+   const dropPhase=clamp(t/3),dropY=center*(1-.13*dropPhase-.87*dropPhase*dropPhase)+.031*sin(clock*2.2)*(1-dropPhase);
+   splash(t);
    const dropSize=mix(.235,.095,sm(.25,2.91,t))*(1-sm(2.925,3.045,t));
    env.drop.visible=dropSize>.0001;env.drop.scale.set(dropSize,dropSize*(1+.275*sm(.85,2.73,t)+.016*sin(clock*3.9)),dropSize);env.drop.position.set(0,dropY,0);
    U.tear.value.copy(env.drop.position);U.act.value=t;U.secret.value=h;U.tick.value=clock;U.power.value=beat;
    // Pre-empt the fan of twelve additional blooms if even the single rose is slow.
    const sample=budget<.35&&t>10.31?max(.029,budget*.54):budget;
-   if(t>16.52||h>=0)valley.prepare();
-   whale(t,aspect,budget,quiet);
+
    // The stem rises through the dissolving flukes on the same continuous clock.
    rose.update(t,h,clock,yaw*.48+life*.29,dip,beat,min(sh,sw*1.49)/820,sample);
-   let a=-.085*sin(PI*fall)+.077*sm(1.,3.,t);
+   const seaAge=max(0,fall),waterline=sm(3.06,4.65,seaAge);
+   const routeTime=h-seaAge+1.84*(1-exp(-seaAge/1.84));
+   const v=h>=0?voyage(routeTime,1-sm(.53,1.42,aspect),quiet):null;
+   U.descent.value=fall;
+   if(fall>=0&&v){
+     const salute=sm(0,1.23,fall)*(1-sm(1.23,3.1,fall));
+     v.pitch=mix(v.pitch,-.64,sm(.52,3.39,fall))+.26*salute+.61*sm(3.25,6.68,fall);
+     v.y=mix(v.y,.14,sm(.97,3.33,fall))+.47*salute+2.69*sm(3.28,4.57,fall)-1.67*sm(4.57,7.4,fall);
+   }
+   env.sky.visible=env.stars.visible=fall<4.61;
+   sea(v,fall,clock,budget,sh);
+   fx(t,h,heartAge,budget,quiet,v,fall);
+   
+   if(v&&h<2.7)rose.rose.updateMatrixWorld();
+   whale(t,aspect,budget,quiet,v,rose.rose.matrixWorld,voyage);
+   let a=-.085*sin(PI*dropPhase)+.077*sm(1.,3.,t);
    a+=.246*sm(2.95,4.8,t)-.642*sm(4.88,7.38,t)+.319*sm(7.38,9.93,t);
    if(t>10.)a=drift*flow-yaw*.41+sin((t-10.)*1.14)*.115*(1-flow);
    if(quiet)a=0;
@@ -57,11 +82,11 @@ window.cinema=function(canvas){
    let heroDist=dist*(1+.024*life-.072*beat);
    zoom=mix(zoom,heroDist,pull);
    zoom*=1+.027*slow*sm(13.64,14.92,t)*(1-sm(14.92,15.28,t))-.031*slow*sm(15.0,15.31,t)*(1-sm(15.31,16.44,t));
-   let look=mix(dropY-.49+.91*fall,.37,sm(2.57,3.07,t));
+   let look=mix(dropY-.49+.91*dropPhase,.37,sm(2.57,3.07,t));
    look=mix(look,.72,sm(3.05,3.86,t));look=mix(look,.88,sm(3.86,5.57,t));
    look=mix(look,3.12,sm(5.57,9.55,t));
    look=mix(look,portrait?2.42:2.46,pull);
-   let lift=mix(dropY-.09+.49*fall,.64,sm(1.21,3.12,t));
+   let lift=mix(dropY-.09+.49*dropPhase,.64,sm(1.21,3.12,t));
    lift=mix(lift,1.18,sm(3.09,4.12,t));lift=mix(lift,2.84,sm(4.12,5.93,t));lift=mix(lift,3.57,sm(5.93,9.73,t));
    lift=mix(lift,3.005+.142*life,pull);
    const track=sm(3.79,5.55,t)*(1-sm(10.92,14.61,t));
@@ -90,29 +115,46 @@ window.cinema=function(canvas){
    look=mix(look,2.77+.31*sm(11.76,12.93,t),close);
    lift=mix(lift,2.62,close);
    zoom=mix(zoom,portrait?5.31:4.46,close);
-   if(h>=0){
-    const open=sm(0.,2.,h),ahead=sm(1.65,9.63,h);
-    look=mix(look,3.41,open);lift=mix(lift,3.5,open);a*=1.-open;
-    zoom=mix(zoom,5.,open);fov=mix(fov,portrait?60:51,open);
-    if(h>1.65){
-     let z=mix(zoom,-52.,ahead);
-     fov=mix(fov,portrait?55:45,sm(6.4,10.41,h));
-     let y=3.5-.32*sm(2.,7.72,h)-1.08*sm(7.6,10.6,h);
-     U.angle.value.set((yaw+drift)*.9,dip*2.1);
-     let x=sin(PI*ahead*3.)*.48*slow; y+=sin(PI*ahead*4.)*.19*slow+.065*sin(clock*.52);
-     let gaze=sm(7.6,10.6,h),turn=yaw*gaze;
-     camera.position.set(x+sin(a)*zoom,y,z);
-     target.set(x+8*sin(turn),y+.17*gaze+Math.tan(dip)*8.*gaze,z-8*cos(turn));
-    }
+   camera.position.set(zoom*sin(a),lift,zoom*cos(a));
+   target.set(-1.09*eye-.23*pass+.16*crest+.20*tall*sm(7.53,8.94,t)*(1-sm(9.26,10.61,t))-.16*sm(8.6,9.49,t)*(1-sm(9.62,10.4,t)),look,0);
+   if(v){
+     // Gently drift from a broadside to a three-quarter view. Drag offsets the tracking rig.
+     const q=v.q, open=v.swim,bank=yaw+(.84*sin(q*.36-.57)+.29*sin(q*.73+.8))*slow;
+     const az=bank-v.heading;
+     const widthFactor=Math.sqrt(1-.52*sin(bank)**2-.24*sin(v.pitch)**2);
+     const sway=1+(.069-.044*tall)*sin(q*.65+.82)-(.067-.042*tall)*sin(q*.3);
+     const broadside=(2.78+.14*tall)*widthFactor+.115*abs(sin(2*bank));
+     const range=max(broadside/aspect,1.756+.518*abs(sin(v.pitch)))*sway*v.scale/ratio;
+     const elev=-.185+.139*sin(.47*q-1.46)*slow-dip;
+     const camY=max(.42,v.y+range*sin(elev));
+     const plane=Math.sqrt(max(1,range**2-(camY-v.y)**2));
+     const lead=-.078+.065*sin(q*.53)+.18*sin(bank);
+     camera.position.lerp(dv.set(v.x+plane*sin(az),camY,v.z+plane*cos(az)),open);
+     target.lerp(dv.set(v.x+lead*cos(v.heading),v.y-.17,v.z+lead*sin(v.heading)),open);
+     if(fall>=0){
+       const push=sm(.26,2.38,fall)*(1.-sm(3.06,4.4,fall));
+       const sweep=az+.29*push;
+       const near=range*(.685-.13*tall);
+       camera.position.lerp(dv.set(v.x+near*sin(sweep),.39+.41*sm(2.66,3.52,fall),v.z+near*cos(sweep)),push);
+       target.lerp(dv.set(v.x+.31*cos(v.heading),max(1.13,v.y-.21),v.z+.31*sin(v.heading)),push);
+       const settle=sm(4.68,10.,fall);
+       const range2=mix(range,max(4.25/aspect,3.32)/ratio*(1+.061*sin(seaAge*.4)),settle);
+       const a2=az+(.11*sin(seaAge*.55)-.055*seaAge)*slow*settle;
+       const y2=mix(2.22,2.68+.53*sin(seaAge*.33),settle);
+       camera.position.lerp(dv.set(v.x+sin(a2)*range2,max(.73,y2-sin(dip)*range2+.27*sin(seaAge*.78)),v.z+cos(a2)*range2),waterline);
+       target.lerp(dv.set(v.x,mix(2.26,1.94+.13*tall+.13*sin(seaAge*.33),settle),v.z),waterline);
+     }
    }
-   if(h<=1.65){camera.position.set(zoom*sin(a),lift,zoom*cos(a));target.set(-1.09*eye-.23*pass+.16*crest+.20*tall*sm(7.53,8.94,t)*(1-sm(9.26,10.61,t))-.16*sm(8.6,9.49,t)*(1-sm(9.62,10.4,t)),look,0);}
    camera.fov=fov;camera.updateProjectionMatrix();camera.lookAt(target);camera.updateMatrixWorld();
-   meadow(h,clock,camera,t);
-   pan(h,clock,yaw,dip,aspect);
+   if(v&&fall<0)for(let i=0;i<2;i++){
+     const length=(i?1.99:-2.16)*v.scale,local=length*cos(v.pitch);
+     ends[i].set(v.x+local*cos(v.heading),v.y+length*sin(v.pitch),v.z+local*sin(v.heading)).project(camera);
+   }
+   meadow(h,clock,camera,t,quiet);
    env.water.visible=false;
    const pix=rose.flower.children[0].material.uniforms.pixel; const native=pix.value;
    const interval=budget<.18&&t>10?3:budget<.42&&t>7?2:1;
-   if(h<2.50&&(!mirrorFrame||mirrorFrame%interval===0||t<.1||abs(t-lastReflectT)>.52||abs(h-lastReflectH)>.42)){
+   if(fall<4.25&&(!mirrorFrame||mirrorFrame%interval===0||t<.1||abs(t-lastReflectT)>.52||abs(h-lastReflectH)>.42)){
     lastReflectT=t;lastReflectH=h;
     mirror.fov=fov;mirror.updateProjectionMatrix();
     mirror.position.copy(camera.position);mirror.position.y*=-1;mirror.lookAt(target.x,-target.y,target.z);
@@ -122,7 +164,7 @@ window.cinema=function(canvas){
     pix.value*=mirrorScale;U.screen.value.set(rt.width,rt.height);renderer.setRenderTarget(rt);renderer.render(scene,mirror);renderer.setRenderTarget(null);
     rose.rose.visible=visible;
     }
-   mirrorFrame++;env.water.visible=h<2.50;
+   mirrorFrame++;env.water.visible=fall<4.25;
    pix.value=native;U.screen.value.set(sw,sh);
    renderer.render(scene,camera);
    const now=performance.now();
@@ -153,6 +195,12 @@ window.cinema=function(canvas){
    }
    prev=now;
  }
+ render.hit=(u,v)=>{
+   const a=ends[0],b=ends[1],dx=(b.x-a.x)*width*.5,dy=(b.y-a.y)*height*.5;
+   const x=(u-.5-.5*a.x)*width,y=(.5-.5*a.y-v)*height;
+   const f=clamp((x*dx+y*dy)/max(1,dx*dx+dy*dy));
+   return Math.hypot(x-dx*f,y-dy*f)<min(width,height)*(.145+.082*sin(f*PI));
+ };
  render.tap=(x,y,t)=>{
    dv.set(x/width*2-1,1-y/height*2,.25).unproject(camera).sub(camera.position).normalize();
    U.wish.value.copy(camera.position).addScaledVector(dv,4.7);U.wtime.value=t;

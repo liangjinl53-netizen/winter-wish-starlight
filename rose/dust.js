@@ -6,7 +6,7 @@ window.dust=function(T,scene,U,rand){
  const mat=new T.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
  vertexShader:`
  attribute vec3 spark;
- uniform float tick,act,secret,power,wtime;uniform vec2 screen;uniform vec3 tear,wish;
+ uniform float tick,act,secret,power,wtime,descent;uniform vec2 screen;uniform vec3 tear,wish;
  varying vec3 col;varying float alpha;varying float sharp;
  const float TAU=6.283185;
  float sm(float a,float b,float t){return smoothstep(a,b,t);}
@@ -39,14 +39,14 @@ window.dust=function(T,scene,U,rand){
  }else if(j<.472){ // pressure release, warm sparks and droplets
   // A first spray follows the bud, then a second halo at full bloom.
   float accent=step(.315,j);
-  float dh=h<0.?t-mix(10.5,15.11,accent):h-.38;
+  float dh=h<0.?t-mix(10.5,15.11,accent):h-.24;
   float prog=max(0.,dh-(h<0.?mix(.52,.158,accent):.52)*q);float drive=1.-exp(-1.64*prog);
   float speed=(1.+8.*y*y)*drive;
   float height=v*speed+1.62*prog-.74*prog*prog;
   float r=sqrt(1.-v*v)*speed;
   if(h<0.){r+=accent*(1.24+.32*p);height*=mix(1.,.65,accent);}
   w=vec3(r*cos(a),max(.05,3.16+height),r*sin(a));
-  bright=(1.-sm(.59,3.47,prog))*sm(0.,.085,prog)*1.08;sz=1.21+.65*q;
+  bright=(1.-sm(.59,3.47,prog))*sm(0.,.085,prog)*(h<0.?1.08:.78);sz=1.21+.65*q;
   if(t<9.58){
    float age=max(0.,t-2.97-.21*q);
    float vel=1.18+2.82*y+.64*sin(7.*a);
@@ -113,11 +113,13 @@ window.dust=function(T,scene,U,rand){
   }
   col=mix(mix(vec3(.39,.75,1.),vec3(1.,.49,.69),step(.5,lane)),vec3(1.,.84,.64),step(1.5,lane));
   sz=.49+.61*z;star=step(.982,y);if(star>.5)bright*=1.72;
- }else if(j<.94){ // warp past the camera with the swarm
-  float weight=sm(1.,3.65,h)*(1.-sm(6.08,9.,h));
-  float r=.58+6.*y*y;float an=a+h*.44+.084*r;
-  w=vec3(r*cos(an),3.2+r*sin(an),4.-67.*fract(p-h*.24));
-  bright=weight*(1.-sm(12.,25.,abs(cameraPosition.z-w.z)));sz=1.85;
+ }else if(j<.94){ // Tiny drifting embers at different depths around the whale.
+  float r=4.+17.*z;
+  float an=a+.025*tick+.13*sin(1.6*x+tick*.38);
+  w=cameraPosition+vec3(r*cos(an),r*(y-.34)+.78*sin(tick*.37+q*9.),r*sin(an));
+  bright=.66*sm(.65,2.6,h)*(.58+.42*sin(8.*p+tick*(.79+x)))*sm(.13,1.6,w.y);
+  col=mix(vec3(.23,.62,1.),vec3(1.,.57,.29),p);
+  sz=.35+.62*x;star=step(.979,q);
   }else if(j<.978&&t>3.2){
   // The last bright bead is drawn into the axis of the opening bud.
   float now=sm(3.8,8.32,t);
@@ -148,7 +150,8 @@ window.dust=function(T,scene,U,rand){
    if(j>=.472&&j<.618)bright*=sm(12.49,14.8,t);
    if(j>.238&&j<.472&&t>9.5)bright*=sm(12.22,14.5,t);
  }
- if(bright<.006){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;alpha=0.;return;}
+ if(j<.978)bright*=1.-sm(2.46,4.44,descent);
+  if(bright<.006){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;alpha=0.;return;}
  vec4 view=viewMatrix*vec4(w,1.);
  gl_Position=projectionMatrix*view;
  float fac=min(screen.y,screen.x*1.56)/820.;
@@ -310,7 +313,7 @@ window.dust=function(T,scene,U,rand){
 // of entry. Its lip is advected outwards and breaks up into ballistic foam.
 window.surgeFX=function(T,scene,U){
  const root=new T.Group();scene.add(root);
- const local={...U,ageBeat:{value:-1},intensity:{value:1},stride:{value:1}};
+ const local={...U,act:{value:0},ageBeat:{value:-1},intensity:{value:1},stride:{value:1}};
  let seed=8485924;
  const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
  const add=(g,vert,frag,order,particles=false,emissive=false)=>{
@@ -356,7 +359,7 @@ window.surgeFX=function(T,scene,U){
      float z=.08+.75*r*sin(a)+.08*sin(a*9.+2.*t)*v;
      vec3 p=vec3(x,h*v*(1.-.13*smoothstep(.83,1.,v))+.003,z);
      film=vec4(a,v,smoothstep(.0,.096,h)*(1.-smoothstep(.44,1.32,t)),t+id);
-     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+     gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
     }`,`
     varying vec4 film;
     uniform float intensity;uniform sampler2D tex;
@@ -397,7 +400,7 @@ window.surgeFX=function(T,scene,U){
       pos.x*=.58;pos.z=.37+t*(1.31+2.27*j.z);
       pos.y+=t*(1.31-.3*t);
     }
-    vec4 c=viewMatrix*vec4(pos,1.);
+    vec4 c=modelViewMatrix*vec4(pos,1.);
     gl_Position=projectionMatrix*c;
     float depth=max(.32,-c.z);
     float size=.009+.022*j.y*j.y+.011*p+mist*.148+.008*nearDrop;
@@ -434,7 +437,7 @@ window.surgeFX=function(T,scene,U){
    float height=curtain(a,t,id);
    vec3 p=vec3(-.445-.29*id+cos(a)*r,height*v0,.08+.75*r*sin(a));
    p+=(j-.5)*(.13+v0*t*.59);
-   vec4 eye=viewMatrix*vec4(p,1.);
+   vec4 eye=modelViewMatrix*vec4(p,1.);
    gl_Position=projectionMatrix*eye;
    gl_PointSize=clamp((.012+.101*j.z*j.z)*screen.y/max(.48,-eye.z)*stride,1.,45.);
    v=vec3(j.z,j.x,smoothstep(.0,.19,height)*smoothstep(.0,.09,p.y)*(1.-smoothstep(.68,1.2,t))*intensity);
@@ -550,9 +553,16 @@ window.surgeFX=function(T,scene,U){
    vec3 col=shade*(.65+.52*lut.y+.21*face.y)+rim*.32*vec3(1.,.79,.72);
    gl_FragColor=vec4(col,lut.w*.91);
  }`,12);
- return function update(t,h,age,quality,quiet){
+ return function update(t,h,age,quality,quiet,v,fall){
+  const landing=fall>=2.42&&fall<4.33&&v;
+  local.act.value=landing?5.52+(fall-2.42)*1.34:t;
+  if(landing){
+    root.rotation.y=-v.heading;
+    root.scale.set(2.19,.87,1.77);
+    root.position.set(v.x+1.91*Math.cos(v.heading),0,v.z+1.91*Math.sin(v.heading));
+  }else{root.position.set(0,0,0);root.scale.setScalar(1);root.rotation.y=0}
   local.ageBeat.value=age;local.intensity.value=quiet?.62:1;
-  const full=t<.001,wet=t>=5.505&&t<9.52;
+  const full=t<.001,wet=!!landing||t>=5.505&&t<9.52;
   for(const m of walls)m.visible=wet||full;
   foam.visible=spray.visible=wet||full;
   fountains.visible=full||h<0&&t>10.51&&t<13.8;

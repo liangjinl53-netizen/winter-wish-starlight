@@ -6,7 +6,7 @@ window.starWhale=function(T,scene,U,faces){
  function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
  function ease(a,b,x){let f=max(0,min(1,(x-a)/(b-a)));return f*f*(3-2*f)}
  const group=new T.Group();group.name='星鲸之约';scene.add(group);
- const uniform={...U,whalePose:{value:new T.Vector4()},whaleScale:{value:1},thin:{value:1},quiet:{value:1}};
+ const uniform={...U,heading:{value:0},bouquet:{value:new T.Matrix4()},whalePose:{value:new T.Vector4()},whaleScale:{value:1},thin:{value:1},quiet:{value:1}};
  // Stations from the tip of the rostrum to the tail stock.
  const sections=[[0,.033,.042,.025],[.009,.091,.122,.023],[.036,.159,.229,.023],[.075,.228,.291,.024],[.145,.321,.36,.032],[.24,.422,.423,.046],[.33,.468,.439,.048],[.42,.462,.415,.047],[.51,.411,.374,.045],[.63,.32,.304,.036],[.72,.234,.224,.017],[.83,.149,.135,-.004],[.93,.096,.084,-.018],[1,.071,.055,-.02]];
  function value(u,k){
@@ -64,11 +64,47 @@ window.starWhale=function(T,scene,U,faces){
  const attr=(g,name,a,k)=>g.setAttribute(name,new T.Float32BufferAttribute(a,k));
  attr(geo,'position',coords,3);attr(geo,'code',tags,4);attr(geo,'ds',ds,4);attr(geo,'dv',dv,3);geo.setIndex(tri);
  const common=`
- uniform float act,tick,whaleScale,thin,quiet;
+ uniform float descent,secret,heading,act,tick,whaleScale,thin,quiet;
  uniform vec4 whalePose;
  attribute vec4 code;
  vec2 rot(vec2 p,float a){float s=sin(a),c=cos(a);return vec2(c*p.x-s*p.y,s*p.x+c*p.y);}
+ // A stroke travels down the spine. The flukes pivot at the peduncle,
+ // and the two pectorals scull with a phase offset as the whale banks.
+ vec3 travel(vec3 p,vec4 tag,float h,vec4 pose,float course){
+   float u=tag.x,fin=tag.w;
+   float clock=h*mix(.43,1.,quiet);
+   float phase=clock*2.18+.21*sin(clock*.84);
+   float flex=smoothstep(.27,1.,u),wave=phase-4.64*u;
+   if(tag.z>.5&&tag.z<1.5){
+     float side=sign(p.z);
+     float sweep=clock*1.49-.63*side;
+     p.y+=fin*(.36*sin(sweep)-.034);
+     p.z+=side*fin*.092*sin(sweep);
+     p.x+=fin*.164*cos(sweep+.27);
+   }
+   float tuck=smoothstep(.46,4.2,descent);
+   if(tag.z>.5&&tag.z<1.5){
+     p.z*=1.-.63*fin*tuck;p.x-=.63*fin*tuck;p.y+=.29*fin*tuck;
+   }
+   float stroke=.54*sin(wave)*(1.-.79*tuck);
+   float a=phase-4.64;
+   if(tag.z>1.5&&tag.z<2.5){
+     p.xy=rot(p.xy+vec2(1.82,0.),.37*cos(a-.62))-vec2(1.82,0.);
+   }
+   p.y+=flex*stroke-.062*sin(phase-1.42)*(.55-u);
+   p.x+=.18*flex*flex*abs(sin(wave));
+   p.z+=.21*flex*sin(clock*1.29-3.*u);
+   float roll=.26+.22*sin(.97*clock-1.14*u)+.29*flex;
+   p.yz=rot(p.yz,-roll);
+   p.xy=rot(p.xy,pose.w);
+   p.xz=rot(p.xz,course);
+   return pose.xyz+p*whaleScale;
+ }
  vec3 deform(vec3 p,vec4 tag){
+   vec3 worldPoint=vec3(0.);
+   if(secret>=0.){
+     worldPoint=travel(p,tag,secret,whalePose,heading);
+   }else{
    float u=tag.x,fin=tag.w;
    float swing=quiet*sin(act*1.55-u*3.21);
    float flex=smoothstep(.34,1.,u);
@@ -83,7 +119,9 @@ window.starWhale=function(T,scene,U,faces){
    p.yz=rot(p.yz,-roll);
    p.xz=rot(p.xz,.13+.22*quiet*sin((act-6.)*.88));
    p.xy=rot(p.xy,whalePose.w);
-   return whalePose.xyz+p*whaleScale;
+   worldPoint=whalePose.xyz+p*whaleScale;
+   }
+   return worldPoint;
  }
  vec3 swim(vec3 p){return deform(p,code);}
  float cut(float u){return 9.99+.94*(1.-u);}
@@ -100,13 +138,15 @@ window.starWhale=function(T,scene,U,faces){
    gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
   }`,
   fragmentShader:`
-  uniform float act,tick;uniform sampler2D tex,sky;varying vec3 w,nn;varying vec4 st;
+  uniform float act,tick,secret,descent;uniform sampler2D tex,sky;varying vec3 w,nn;varying vec4 st;
   void main(){
-   if(w.y<.003)discard;
+   if(w.y<.003&&descent<3.41)discard;
    float u=st.x,a=st.y*6.283185,kind=st.z;
    float sc=st.w;
    float grain=texture2D(tex,vec2(u*2.6,st.y*2.31+u*.52)).r;
    float tear=smoothstep(9.99,10.57,act-.94*(1.-u)+.19*(grain-.5));
+   if(secret>=0.)tear=1.-smoothstep(1.16+.66*u,1.93+.56*u,secret+.24*(grain-.5));
+   tear=max(tear,smoothstep(4.96+1.65*u,6.45+1.82*u,descent+.59*grain));
    if(tear>.96)discard;
    vec3 V=normalize(cameraPosition-w),N=normalize(nn);
    if(dot(N,V)<0.)N=-N;
@@ -207,7 +247,7 @@ window.starWhale=function(T,scene,U,faces){
  const motes=new T.Points(spots,new T.ShaderMaterial({
    uniforms:uniform,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
    vertexShader:common+`
-   attribute vec4 grain,goal;uniform vec2 screen;varying vec3 hue;varying vec2 sparkle;
+   attribute vec4 grain,goal;uniform mat4 bouquet;uniform vec2 screen;varying vec3 hue;varying vec2 sparkle;
    void main(){
      float t=act,phase=grain.x*6.283,amp=grain.y;
      float magic=.5+.5*sin(tick*(1.8+amp*1.7)+phase);
@@ -223,6 +263,40 @@ window.starWhale=function(T,scene,U,faces){
      if(grain.z>.977)hue=mix(hue,vec3(1.,.59,.26),.81);
      float streak=pow(.5+.5*cos(28.*code.y+5.*u+4.7*sin(u*4.31)-t*1.2),6.);
      br*=.65+.77*magic+.64*streak;
+     if(secret>=0.){
+       float transit=smoothstep(.06+.31*amp,1.56+.59*u+.36*grain.z,secret);
+       float plume=sin(3.14159*transit);
+       float arm=goal.w*2.39996+phase*.116+transit*5.9;
+       float r=.068+.41*grain.z;
+       vec3 bud=goal.xyz+r*vec3(cos(phase),sin(phase),2.*amp-1.);
+       vec3 source=(bouquet*vec4(bud,1.)).xyz;
+       vec3 arc=vec3(cos(arm),.53+sin(arm),sin(arm*.97))*(.64+.42*amp);
+       w=mix(source,w,transit)+plume*arc;
+       vec3 rose=mix(vec3(.3,.61,1.),vec3(1.,.36,.62),.51+.49*cos(2.3*goal.w));
+       hue=mix(rose,hue,transit)+plume*vec3(.15,.08,.04);
+       br*=smoothstep(.04,.69,secret)*(.23+.71*transit+.48*plume);
+       if(descent>=0.){
+         float drop=descent-4.73-1.6*u-.67*amp;
+         float dissolve=smoothstep(-.42,2.36,drop);
+         float spray=sin(dissolve*3.14159);
+         float seed=grain.w*6.283+phase;
+         vec2 land=rot(vec2(3.91-8.*u+1.32*cos(seed),sin(seed)*1.36),heading);
+         vec3 home=vec3(whalePose.x+land.x,.15+.24*amp,whalePose.z+land.y);
+         w=mix(w,home,dissolve)+spray*vec3(.65*cos(seed),1.53*amp,.72*sin(seed));
+         float up=max(0.,drop-1.86);
+         w.y+=up*(.19+1.94*pow(amp,4.));
+         w.xz+=up*.32*vec2(sin(seed+.36*up),cos(phase));
+         hue=mix(hue,mix(vec3(.12,.94,1.),vec3(1.,.56,.19),grain.x),dissolve);
+         br*=(1.+.52*spray)*(1.-smoothstep(1.5,4.68,drop));
+       }
+       if(descent<3.41)br*=smoothstep(-.06,.03,w.y);
+       if(stars>.5)br*=2.24;
+       vec4 cam=viewMatrix*vec4(w,1.);
+       gl_Position=projectionMatrix*cam;
+       gl_PointSize=clamp(sz*min(screen.x*1.33,screen.y)/600.*8.9/max(2.,-cam.z)*thin,1.,57.);
+       sparkle=vec2(br,stars);
+       return;
+     }
      float life=t-cut(u)-.41*grain.x;
      float lift=smoothstep(-.23,.55,life);
      float lane=goal.w;
@@ -346,7 +420,7 @@ window.starWhale=function(T,scene,U,faces){
     float u=fract(position.x-.11*t);
     float phase=position.z*6.283,grain=position.y;
     float f=smoothstep(.0,.12,u)*(1.-smoothstep(.86,1.,u));
-    float peel=smoothstep(9.8,11.26,t+.37*u);
+    float peel=secret>=0.?0.:smoothstep(9.8,11.26,t+.37*u);
     float twist=u*14.61-1.65*t+.43*sin(5.*u+1.4)+.45;
     float a=twist+k*.165+step(1.5,k)*2.51+step(2.5,k)*(3.8*u-.83*t);
     float locus=pow(grain,4.);
@@ -360,7 +434,8 @@ window.starWhale=function(T,scene,U,faces){
     vec3 q=deform(m,vec4(spine,0.,0.,0.));
     q.y+=peel*(1.41*grain-.85);
     float glare=pow(.5+.5*sin(phase+tick*(1.6+2.*s)),4.);
-    float live=smoothstep(5.47,6.22,t)*(1.-smoothstep(10.18,11.66,t+.41*u));
+    float live=secret>=0.?.83*smoothstep(1.45,2.72,secret):smoothstep(5.47,6.22,t)*(1.-smoothstep(10.18,11.66,t+.41*u));
+    live*=1.-smoothstep(.36,5.83,descent);
     float sh=step(.993,s),halo=step(.95,grain);
     float size=(1.47+s*2.35+sh*(12.+18.*glare)+halo*13.+core*.3);
     float eddy=pow(.5+.5*cos(6.283*(u*2.+.46*t-k*.23)),3.);
@@ -412,10 +487,63 @@ window.starWhale=function(T,scene,U,faces){
     }`,fragmentShader:fragment
  }));
  runoff.frustumCulled=false;runoff.renderOrder=6;group.add(runoff);
- return function update(t,aspect,budget,quiet){
-   group.visible=(t>=3.77&&t<15.25)||t<.001;
+ // Reconstruct the recent fluke positions from the same trajectory, so the
+ // wake bends through turns even if the frame rate changes or playback resumes.
+ const history=Array.from({length:17},()=>new T.Vector4()),courses=new Float32Array(17);
+ const traces=new T.BufferGeometry(),tracers=[];
+ for(let i=0;i<17600;i++)tracers.push(random(),random(),random());
+ attr(traces,'position',tracers,3);
+ const current=new T.Points(traces,new T.ShaderMaterial({
+   uniforms:{...uniform,history:{value:history},courses:{value:courses}},
+   transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+   vertexShader:common+`
+   uniform vec2 screen;
+   uniform vec4 history[17];uniform float courses[17];
+   varying vec3 hue;varying vec2 sparkle;
+   void main(){
+     float age=fract(position.x+secret/2.56);
+     float b=position.y,r=position.z;
+     float side=sign(b-.5);
+     float sampleId=age*16.;
+     int j=int(floor(sampleId));
+     vec4 pose=mix(history[j],history[j+1],fract(sampleId));
+     float course=mix(courses[j],courses[j+1],fract(sampleId));
+     float spread=.032+.22*age+.29*r*r;
+     float grain=fract(b*18.74+r*12.53);
+     float angle=b*76.+r*8.+age*12.52;
+     vec3 start=vec3(-2.26-.21*b,.041+.12*age,side*(.72+.21*r));
+     vec3 q=travel(start,vec4(1.,0.,2.,1.),secret-2.56*age,pose,course);
+     q+=vec3(cos(angle),sin(angle),sin(angle*1.13))*spread*(.47+3.8*age);
+     q.y+=.84*age*age;
+     float star=step(.987,grain);
+     float pulse=.43+.55*pow(.5+.5*cos(angle+2.7*tick),2.);
+     float light=smoothstep(2.06,2.75,secret-2.56*age)*(1.-smoothstep(.01,.99,age))*pulse;
+     hue=mix(vec3(.18,.66,1.),vec3(1.,.49,.26),smoothstep(.26,.82,b));
+     hue=mix(hue,vec3(.98,.88,1.),r*.64);
+     vec4 cam=viewMatrix*vec4(q,1.);
+     gl_Position=projectionMatrix*cam;
+     gl_PointSize=clamp((1.05+grain*1.84+star*17.)*min(screen.x*1.4,screen.y)/710.*10.5/max(2.,-cam.z)*thin,1.,44.);
+     sparkle=vec2((.43+1.19*star)*light*(1.-smoothstep(.0,1.15,descent)),star);
+   }`,fragmentShader:fragment
+ }));
+ current.frustumCulled=false;current.renderOrder=5;group.add(current);
+ return function update(t,aspect,budget,quiet,v,bouquet,voyage){
+   group.visible=!!v||(t>=3.77&&t<15.25)||t<.001;
    if(!group.visible)return;
    const tall=1-ease(.53,1.42,aspect),size=1.46+.36*(1-tall);
+   current.visible=!!v&&U.descent.value<1.16;
+   if(v){
+     uniform.whaleScale.value=v.scale;
+     uniform.whalePose.value.set(v.x,v.y,v.z,v.pitch);
+     uniform.bouquet.value.copy(bouquet);
+     uniform.heading.value=v.heading;
+     for(let i=0;i<17;i++){
+       const old=voyage(max(0,U.secret.value-i*.16),tall,quiet);
+       history[i].set(old.x,old.y,old.z,old.pitch);courses[i]=old.heading;
+     }
+     skin.visible=U.descent.value<8.5;motes.visible=U.descent.value<11.9;mantle.visible=U.descent.value<5.96;
+     runoff.visible=jets.visible=wake.visible=false;
+   }else{
    let q=(t-5.53)/4.34;
    // A rising arc ending in a slow roll; the flukes clear the surface last.
    let arc=1-(1-min(1,max(0,q)))**2;
@@ -424,12 +552,14 @@ window.starWhale=function(T,scene,U,faces){
    let x=-1.23+(1.27+.13*tall)*arc+.06*ease(7.63,10.85,t);
    uniform.whaleScale.value=size;
    uniform.whalePose.value.set(x*size,y*size,size*(.6*sin(4.64*q)-.02),pitch);
-   uniform.quiet.value=quiet?.38:1;
    skin.visible=motes.visible=t>=5.46||t<.001;
    mantle.visible=t<.001||t>=5.46&&t<11.65;runoff.visible=t<.001||t>5.97&&t<10.6;
    jets.visible=t<10.89;wake.visible=t<.001||t>6.75&&t<10.65;
+   }
+   uniform.quiet.value=quiet?.38:1;
    let f=budget<.15?.53:budget<.48?.76:1;
    uniform.thin.value=1/sqrt(f);
+   traces.setDrawRange(0,Math.ceil(f*tracers.length/3));
    veilGeo.setDrawRange(0,Math.ceil(f*threads.length/3));
    spots.setDrawRange(0,Math.ceil(f*dots.length/3));
  };
