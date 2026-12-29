@@ -140,7 +140,10 @@ window.starWhale=function(T,scene,U,faces){
   fragmentShader:`
   uniform float act,tick,secret,descent;uniform sampler2D tex,sky;varying vec3 w,nn;varying vec4 st;
   void main(){
-   if(w.y<.003&&descent<3.41)discard;
+   float meniscus=smoothstep(-.068,.028,w.y);
+   float viewBelow=smoothstep(3.16,3.84,descent);
+   float transmission=mix(meniscus,1.,viewBelow);
+   if(transmission<.002)discard;
    float u=st.x,a=st.y*6.283185,kind=st.z;
    float sc=st.w;
    float grain=texture2D(tex,vec2(u*2.6,st.y*2.31+u*.52)).r;
@@ -207,7 +210,8 @@ window.starWhale=function(T,scene,U,faces){
     base+=vec3(.72,.86,1.)*pow(max(0.,dot(R,moon)),6.)*1.5+vec3(.2,.47,.79)*edge;
    }
    base+=.27*vec3(.97,.5,.76)*exp(-abs(w.y)*4.);
-   gl_FragColor=vec4(base,(.96+.04*edge)*(1.-tear));
+   base=mix(base,base*vec3(.38,.82,.94)+vec3(.01,.09,.15),(1.-meniscus)*(1.-viewBelow));
+   gl_FragColor=vec4(base,(.96+.04*edge)*(1.-tear)*transmission);
   }`
  }));
  skin.frustumCulled=false;skin.renderOrder=2;group.add(skin);
@@ -289,7 +293,7 @@ window.starWhale=function(T,scene,U,faces){
          hue=mix(hue,mix(vec3(.12,.94,1.),vec3(1.,.56,.19),grain.x),dissolve);
          br*=(1.+.52*spray)*(1.-smoothstep(1.5,4.68,drop));
        }
-       if(descent<3.41)br*=smoothstep(-.06,.03,w.y);
+       br*=mix(smoothstep(-.06,.03,w.y),1.,smoothstep(3.19,3.84,descent));
        if(stars>.5)br*=2.24;
        vec4 cam=viewMatrix*vec4(w,1.);
        gl_Position=projectionMatrix*cam;
@@ -356,12 +360,12 @@ window.starWhale=function(T,scene,U,faces){
       vec3 p=whaleScale*vec3(-.21-.29*delay+r*cos(a),lift,.28+r*sin(a));
       float shine=.5+.5*sin(43.*z+tick*3.27);
       float star=step(.992,fract(y*17.));
-      float energy=.72*smoothstep(.01,.13,lift)*(.55+.52*shine)*(1.-smoothstep(.52,2.04,f));
+      float energy=.13*smoothstep(.01,.13,lift)*(.55+.52*shine)*(1.-smoothstep(.52,2.04,f));
       hue=mix(vec3(.36,.68,1.),vec3(1.,.63,.41),z*z);
       if(t<5.53){
         float q=smoothstep(3.88,5.57,t),u=x*5.4-2.7;
         p=vec3(u-2.42*(1.-q),.018+.046*y, (.4+.47*cos(u))*sin(z*6.283)+.31*sin(1.71*u+t*3.9));
-        energy=.2*q*(.34+.69*shine)*pow(1.-abs(u)/2.7,.32);
+        energy=.066*q*(.34+.69*shine)*pow(1.-abs(u)/2.7,.32);
         hue=vec3(.14,.63,1.);
       }
       vec4 cam=viewMatrix*vec4(p,1.);

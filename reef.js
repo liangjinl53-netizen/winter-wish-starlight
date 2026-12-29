@@ -202,7 +202,7 @@ window.makeReef=function(T,group){
       c+=rgb*1.48*pow(polyps,12.)+vec3(.025,.093,.139)*(.52+rim);
       c+=vec3(1.,.72,.46)*.42*sin(3.14159*fade);
       c=mix(c,vec3(.022,.141,.28),smoothstep(6.,24.,depth)*.54);
-      c=mix(c,vec3(.068,.17,.29)+c*.31,.29);gl_FragColor=vec4(c,1.);
+      c=mix(c,vec3(.058,.18,.29)+c*.26,.39);gl_FragColor=vec4(c,1.);
     }`
  }));
  mesh.frustumCulled=false;mesh.renderOrder=1;group.add(mesh);
@@ -219,7 +219,7 @@ window.makeReef=function(T,group){
         float g=smoothstep(.41,1.16,age-clockData.x);
         vec3 p=grow(position,clockData.x,clockData.y,smoothstep(0.,1.11,age-clockData.x));
         float flicker=.55+.45*pow(.5+.5*sin(4.1*t),3.);
-        brightness=flicker*g;
+        brightness=.75*flicker*g;
         if(type==1.){
            float a=fract(t*.39);
            p+=vec3(.36*sin(4.*t),.6+a*(1.5+.96*sin(k)),.19*cos(t*5.))*a;
