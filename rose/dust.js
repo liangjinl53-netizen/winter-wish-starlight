@@ -60,16 +60,16 @@ window.dust=function(T,scene,U,rand){
    float glow=.5+.5*cos(2.*theta-tick*1.23+lane*3.3);
    float fluff=.018+.21*pow(z,3.)+.26*step(.89,y);
    float bulge=sin(theta*2.+tick*.34)*.07+.042*sin(4.*theta-tick*.8);
-   float d=(1.67+.13*lane+bulge+fluff*v+.12*power)*(.46+.54*sm(9.9,13.42,t));
+   float d=(1.91+.08*lane+bulge+fluff*v+.12*power)*(.46+.54*sm(9.9,13.42,t));
    float sx=d*cos(theta),szd=d*sin(theta);
    float roll=mix(.38,-.28,lane)+.094*sin(.41*tick+lane*2.);
-   float sy=mix(-.40,.75,lane)*szd+roll*sx+.073*sin(theta*3.+lane+.23*tick);
-   w=vec3(sx,2.91+sy+fluff*(p+y-1.)+.16*lane,.49+.78*szd);
+   float sy=mix(-.56,.85,lane)*szd+roll*sx+.073*sin(theta*3.+lane+.23*tick);
+   w=vec3(sx,2.91+sy+fluff*(p+y-1.)+.16*lane,.61+.91*szd);
    float crest=pow(glow,5.);
    float beam=pow(.5+.5*sin(3.*theta-2.7*tick+lane),15.);
-   bright=(.38+.55*crest+.54*beam)*(.85+.34*q)*sm(8.35,12.76,t);
+   bright=(.32+.52*crest+.44*beam)*(.85+.34*q)*sm(8.35,12.76,t);
    bright*=1.-mix(.27,.51,lane)*sm(.55,1.18,szd)*(1.-sm(.5,1.35,abs(sx)));
-   star=step(.959,q);
+   star=step(.971,q);
    if(star>.5){bright*=1.6;col=mix(col,vec3(.98,.91,.89),.42);}
    else if(y>.49)col=mix(vec3(.49,.79,1.),vec3(1.,.55,.76),lane*.64);
   }else bright*=.56;

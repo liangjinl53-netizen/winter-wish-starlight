@@ -222,64 +222,296 @@ window.createFallback = function (canvas) {
     c.drawImage(leafGlow,-.066*r,-.362*r,1.124*r,.724*r);c.restore()
   }
 
-  function drawRose(t,h,clock,yaw,pitch,press){
-    const a=s(6,9.3,t),open=s(10,13.54,t),out=s(0,1.95,h);
-    const beat=press*(.65+.35*N(clock*(7+press*4)));
-    const radius=R*(.045+.955*s(7.6,10,t))*(.403+.597*open)*(1+.015*N(clock*1.86)+.055*beat);
-    const sway=N(clock*.53)*.018+N(yaw)*.115, y=hz+(H*.393-hz)*a+Math.sin(clock*.67)*.012*R+pitch*R*.08;
-    const x=W/2+sway*R;
-    let temp=c; c=layer.getContext("2d");c.clearRect(0,0,W,H);
-    c.save();c.globalAlpha=1-out;
-    const base=W/2;
-    c.beginPath();c.moveTo(base,hz+.02*R);
-    c.bezierCurveTo(base+.36*R*a,hz+(y-hz)*.48,x-.27*R*a,y+(hz-y)*.38,x,y);
-    c.lineCap="round";for(let j=0;j<10;j++)stroke("#6295ff0a",R*(.024+.118*(j/9)**2));stroke("#afcfffaa",R*.004);haze(x,y,R*.14,R*.14,"#d6eaff",.86);
-    c.save();c.globalCompositeOperation="lighter";
-    seed=1236;
-    for(let i=0;i<510;i++){
-      const q=rand(),p=1-q,b=rand(),j=rand(),a2=clock*1.13+32*q;
-      const dx=(1.08*p*p*q*a+3*p*q*q*(sway-.27*a)+q*q*q*sway)+.023*N(a2)+.045*(b-.5),
-      dy=1.44*p*p*q+1.86*p*q*q+q*q*q;
-      if(i%59===0)ray(base+R*dx,hz+(y-hz)*dy,.042*R,"#a7d5ff",.65*a);
-      else disc(base+R*dx,hz+(y-hz)*dy,a*R*(.001+.005*j**2),i%3?"#6aa1ef":"#deeaff")
+  // Sample only once. The source texture is a density and colour map, never a display layer.
+  let lunar=null,probing=false;
+  function makeLunar(){
+    if(probing||!macro.naturalWidth)return;
+    probing=true;
+    const side=600,rows=Math.round(side*macro.naturalHeight/macro.naturalWidth);
+    let map;
+    try{
+      const source=cache(side,rows,()=>c.drawImage(macro,0,0,side,rows));
+      map=source.getContext("2d").getImageData(0,0,side,rows).data
+    }catch(e){return} // Opaque file origins may block pixel reads. Use the procedural star rose.
+    let key=4812769;
+    const rnd=()=>((key=(Math.imul(key,1664525)+1013904223)>>>0)/4294967296);
+    const active=[], layers=[],pad=20,cols=side+2*pad,ht=rows+2*pad,lum=new Float32Array(side*rows);
+    for(let i=0;i<lum.length;i++){
+      const j=4*i;
+      lum[i]=(.29*map[j]+.49*map[j+1]+.22*map[j+2])*map[j+3]/65025
     }
-    c.restore();
-    if(t>6.4){
-      for(let j=0;j<3;j++){
-        const u=s(6.4+j*.52,8.8+j*.62,t),neg=j%2?-1:1;
-        if(u>0){
-          const q=(.22+j*.12)*Math.min(1,(hz-y)/(1.76*R)), p=1-q, jy=hz+(y-hz)*(1.44*p*p*q+1.86*p*q*q+q*q*q),jx=base+(1.08*p*p*q*a+3*p*q*q*(sway-.27*a)+q*q*q*sway)*R;
-          c.save(); c.translate(jx,jy);c.scale(neg*1.02,Math.min(1,.44*H/W+.59));c.beginPath();c.moveTo(-.021*R*u,.008*R*u);c.lineTo(.32*R*u,-.093*R*u);stroke("#a2bcdec9",.008*R);
-          leaf(.14*R*u,-.05*R*u,(.77-j*.08)*R*u,-.43+.2*N(j*4.1+clock*.5));
-          leaf(.25*R*u,-.08*R*u,.46*R*u,-.04+.17*C(j+clock*.5));
-          c.restore()
+    // Reuse a small collection of radial kernels for a luminous haze, sharp grains, and dew.
+    function kernel(size,fall){
+      const stamp=[];
+      for(let dy=-size;dy<=size;dy++)for(let dx=-size;dx<=size;dx++){
+        const q=(dx*dx+dy*dy)/(size*size);
+        if(q<1)stamp.push([(dx+dy*cols)*4,Math.exp(-fall*q)])
+      }
+      return stamp
+    }
+    const core=kernel(2,4.35),edge=kernel(3,5.7),fog=kernel(8,4.9);
+    for(let band=0;band<3;band++){
+      const values=new Float32Array(cols*ht*4);
+      const count=[16400,77200,78000][band];
+      for(let i=0;i<count;i++){
+        const x=4+Math.floor((side-8)*rnd()),y=4+Math.floor((rows-8)*rnd()),k=x+y*side,m=k*4;
+        if(map[m+3]<86)continue;
+        const l=lum[k],red=map[m]/255,blue=map[m+2]/255;
+        const local=Math.min(lum[k-3],lum[k+3],lum[k-3*side],lum[k+3*side]);
+        const lip=Math.min(1,Math.max(0,l-local)*4.1),blush=s(-.12,.12,red-blue);
+        const heat=s(.22,.96,l);
+        if(band===2&&rnd()>.03+lip*.76+.28*heat*heat)continue;
+        const scatter=(rnd()**8)*(band===0?13:band===1?4:2);
+        const j=4*(Math.round(x+pad+scatter*(rnd()-.5))+cols*Math.round(y+pad+scatter*(rnd()-.5)));
+        const energy=(.02+.64*heat+.31*Math.sqrt(heat)+.46*lip+.035*blush)*(.48+1.4*rnd()**3);
+        const v=band===0?.225*energy:band===1?.74*energy:1.09*energy;
+        const cold=.13+.68*heat, hot=.53+.38*heat;
+        const r=v*(cold+(1.14-cold)*blush),g=v*(hot-(.065+.16*(1-heat))*blush),b=v*(1.20-.32*blush);
+        const stamp=band===0?fog:rnd()<.063?edge:core;
+        for(let n=0;n<stamp.length;n++){
+          const node=stamp[n],a=j+node[0],gain=node[1];
+          values[a]+=r*gain;values[a+1]+=g*gain;values[a+2]+=b*gain
+        }
+        if(band===2&&rnd()<.051&&energy>.24){
+          active.push([(x/side-.5)*2.06,(y-rows*.5)*2.06/side,rnd()*tau,.51+1.4*rnd(),rnd(),blush>.35?1:0])
         }
       }
+      layers.push(cache(cols,ht,()=>{
+        const img=c.createImageData(cols,ht),p=img.data;
+        for(let j=0;j<p.length;j+=4){
+          const r=values[j],g=values[j+1],b=values[j+2],m=Math.max(r,g,b);
+          if(m<.001)continue;
+          const gain=255/m;
+          p[j]=r*gain;p[j+1]=g*gain;p[j+2]=b*gain;p[j+3]=255*m
+        }
+        c.putImageData(img,0,0)
+      }))
     }
-    if(t>7.5){
-      c.translate(x,y); c.rotate(-.145+.09*N(clock*.38)+yaw*.22+h*(h>=0?.45:0));
-      c.scale(radius*(1+out*.6),radius*(1+out*.6)*(.86+.075*N(clock*.48)+.05*C(yaw)+.42*(1-open)));
-      const detail=macro.naturalWidth?s(12.38,14.96,t)*(1-s(0,.88,h)):0;
-      if(detail<1){
-        c.save(); c.globalAlpha*=1-detail;
-        bloom(open,clock,true);
+    const lights=["#a6dfff","#ffbadc"].map(color=>cache(64,64,()=>ray(32,32,31,color,1)));
+    const shade=cache(cols,ht,()=>{
+      const img=c.createImageData(cols,ht);
+      for(let y=0;y<rows;y++)for(let x=0;x<side;x++){
+        const j=(x+pad+cols*(y+pad))*4;
+        img.data[j]=5;img.data[j+1]=17;img.data[j+2]=48;
+        img.data[j+3]=map[4*(x+y*side)+3]*.967
+      }
+      c.putImageData(img,0,0)
+    });
+    lunar={layers,active,lights,shade,w:2.06*cols/side,h:2.06*ht/side}
+  }
+  function showLunar(clock,beat,yaw,pitch,amount){
+    const {layers,active,lights,w,h}=lunar;
+    c.save(); c.globalAlpha*=amount;
+    haze(0,0,1.29,1.07,"#040825",1);haze(0,0,1.14,1.03,"#0c0c31",.86);
+    c.globalCompositeOperation="lighter";
+    const alpha=c.globalAlpha;
+    for(let i=0;i<3;i++){
+      const depth=i-1,twist=.002*N(clock*.73+i*1.9);
+      const scale=1+twist+depth*.16*(1-amount);
+      c.globalAlpha=alpha*[.63,.85,.89][i];
+      c.drawImage(layers[i],-.5*w*scale+depth*(yaw*.017+twist),-.5*h*scale+depth*pitch*.027,w*scale,h*scale)
+    }
+    c.globalAlpha=alpha;
+    haze(-.045,-.167,.34,.32,"#ff8fbf",.14+.13*beat);
+    for(const [x,y,ph,rate,b,kind] of active){
+      const phase=clock*rate+ph,glow=(.5+.5*N(2*phase+3*y))**5;
+      if(glow<.03)continue;
+      const r=(.012+.069*b**6)*(.5+.5*glow),d=.003+.034*(1-b)**6;
+      c.globalAlpha=alpha*glow;
+      c.drawImage(lights[kind],x-r+d*C(phase)+yaw*.014,y-r+d*N(phase)+pitch*.016,2*r,2*r)
+    }
+    c.restore()
+  }
+
+  // Bundled stems meet a double loop of stardust, baked once at high resolution.
+  let ribbon=null,head=null,nightBud=null;
+  function makeBow(){
+    seed=38612;
+    return cache(544,366,()=>{
+      c.translate(272,125); c.scale(440,440); c.lineCap="round";
+      const pieces=[
+        [[0,0],[-.11,.046],[-.16,.28],[-.39,.336],.052,.2],
+        [[0,0],[.134,.055],[.15,.34],[.326,.429],.061,.37],
+        [[0,0],[-.176,-.012],[-.42,.133],[-.433,-.077],.051,1.76],
+        [[0,0],[.188,-.01],[.346,.096],[.394,-.13],.047,2.08],
+        [[0,0],[-.152,-.24],[-.493,-.206],[-.433,-.077],.062,.5],
+        [[0,0],[.147,-.26],[.467,-.275],[.394,-.13],.061,.88]];
+      for(const [a,b,d,e,w,phase] of pieces){
+        function point(t,u){
+          const m=1-t,j=3*m*m*t,k=3*m*t*t,l=t*t*t,
+            x=b[0]*j+d[0]*k+e[0]*l,y=b[1]*j+d[1]*k+e[1]*l,
+            dx=m*m*b[0]+2*m*t*(d[0]-b[0])+t*t*(e[0]-d[0]),
+            dy=m*m*b[1]+2*m*t*(d[1]-b[1])+t*t*(e[1]-d[1]),
+            width=u*w*(.21+.79*Math.abs(N(t*4.33+phase)))*(.6+.4*s(0,.42,t))/Math.hypot(dx,dy);
+          return [x-width*dy,y+width*dx]
+        }
+        for(let j=-4;j<=4;j++){
+          c.beginPath();
+          for(let i=0;i<=54;i++)c.lineTo(...point(i/54,j/4));
+          stroke(Math.abs(j)===4?"#ffe8be":"#fff2d477",.0024);
+          stroke("#ffbe7d0e",.034);
+        }
+        c.save();c.globalCompositeOperation="lighter";
+        for(let j=0;j<730;j++){
+          const t=rand(),u=rand()*2-1,[x,y]=point(t,u),
+            r=.0009+.0029*rand()**3;
+          if(!(j%119))ray(x,y,.03,"#ffbf89",.82);
+          else disc(x+.006*(rand()-.5),y+.006*(rand()-.5),r,rand()<.61?"#fff9dc":"#ffb476")
+        }
         c.restore()
       }
-      if(detail>0){
-        c.save(); c.globalAlpha*=detail;
-        const w=2.06, hh=w*macro.naturalHeight/macro.naturalWidth;
-        c.drawImage(macro,-w*.5,-hh*.5,w,hh);
+      haze(0,0,.142,.14,"#ffd8b6",.84);
+      for(let j=0;j<260;j++){
+        const q=rand()*tau,r=.057*Math.sqrt(rand());
+        disc(r*C(q),r*N(q)*.84,.002+.004*rand(),j%3?"#ffe2af":"#fff9e2")
+      }
+      ray(0,0,.121,"#fff8db",1)
+    })
+  }
+
+  function bloomSprite(){
+    if(lunar&&head)return head;
+    if(!lunar&&nightBud)return nightBud;
+    const tile=cache(374,374,()=>{
+      c.translate(187,187);c.scale(158,158);
+      if(lunar){
+        const {w,h,layers,shade}=lunar;
+        c.drawImage(shade,-w*.5,-h*.5,w,h);
         c.globalCompositeOperation="lighter";
-        haze(-.045,-.167,.34,.32,"#ffa8d2",.13+.12*beat);
-        const glints=[[.09,.49],[.19,.63],[.28,.32],[.43,.51],[.32,.11],[.59,.10],[.68,.07],[.68,.44],[.79,.25],[.89,.51],[.71,.73],[.28,.81],[.52,.73]];
-        for(let i=0;i<glints.length;i++){
-          const [gx,gy]=glints[i],spark=(.5+.5*N(clock*2.1+i*4.79+gx*4))**8;
-          ray((gx-.5)*w,(gy-.5)*hh,.018+.062*spark,"#d4f1ff",spark*.87)
+        for(let i=0;i<3;i++){
+          c.globalAlpha=[.70,.84,.88][i];
+          c.drawImage(layers[i],-.5*w,-.5*h,w,h)
+        }
+        c.globalAlpha=1;haze(-.045,-.187,.36,.31,"#ffaae0",.24)
+      }else bloom(1,0,false)
+    });
+    if(lunar)head=tile;else nightBud=tile;
+    return tile
+  }
+
+  // Centred dome with six open companion roses and five smaller blooms in the gaps.
+  // Each tuple stores a 3D anchor, size, roll, and foreshortening of the flower bowl.
+  const bouquet=[
+    [ .00,-.01, .455,.48,.056,1],
+    [ .00,-.552,.117,.338, .216,.89],
+    [ .532,-.268,.189,.349,.74,.935],
+    [ .527,.239,.225,.336,1.14,.93],
+    [ .014,.50,.23,.324,-.138,.87],
+    [-.53,.243,.181,.35,-.84,.9],
+    [-.532,-.239,.19,.34,-.566,.94],
+    [-.398,-.586,-.141,.254,-.82,.82],
+    [ .409,-.588,-.166,.252,.61,.81],
+    [ .792,-.049,-.196,.256,.98,.84],
+    [-.781,.006,-.162,.258,-1.26,.84],
+    [-.31,.512,-.225,.215,-.1,.85]
+  ];
+  function drawRose(t,h,clock,yaw,pitch,press){
+    const grow=s(6,9.56,t),open=s(9.87,13.5,t),out=s(0,1.95,h),
+      beat=press*(.65+.35*N(clock*(7+press*4))),
+      base=W*.5, centerY=H*(W/H>.83?.401:.385),
+      n=R*(.86+.14*open)*(1+.014*N(.9*clock)+.047*beat),
+      x=base+R*(N(clock*.53)*.018+N(yaw)*.092)*grow,
+      y=hz+(centerY-hz)*grow+(.01*N(.67*clock)+pitch*.054)*R*grow,
+      span=(hz-y)/n,knot=.732*span,
+      turn=.174*N(clock*.36)+.7*yaw+.44*(1-open)*N(.99*clock),
+      lean=pitch*.55+.058*C(clock*.42),
+      spread=(.32+.68*s(7.38,12.02,t))*(1+out*1.4);
+    if(!probing&&t>6.7)makeLunar();
+    const flowers=bouquet.map(([u,v,z,r,roll,tilt],i)=>{
+      const delay=i===0?0:.12+.119*(i%4)+(i>6?.25:0);
+      const bloom=s(7.47+delay,9.95+delay,t)*(.51+.49*s(9.88+delay,13.05+delay,t));
+      const side=u*C(turn)+z*N(turn),deep=z*C(turn)-u*N(turn),
+        depth=deep*C(lean)+v*N(lean),size=4.6/(4.6-depth),
+        dx=spread*side*size,dy=(v*C(lean)-deep*N(lean))*size*spread;
+      return {i,dx,dy,depth,roll,tilt,bloom,r:r*bloom*size*(i?1.084:1)*(1+.014*N(clock*1.24+i*5.7))}
+    }).sort((a,b)=>a.depth-b.depth);
+    const temp=c;c=layer.getContext("2d");c.clearRect(0,0,W,H);
+    c.save();c.translate(x,y);c.scale(n,n);c.lineCap="round";
+    c.globalAlpha=(1-out)*grow;
+    const knotX=(base-x)/n*.77;
+    // Visible light runs through the twisted stems on its way up from the water.
+    seed=72891;
+    for(const {i,dx,dy} of flowers){
+      const bend=.054*N(i*2.42),foot=(base-x)/n+.142*C(i*1.7)*grow;
+      const k=knotX+.043*C(i*2.31);
+      c.beginPath();c.moveTo(foot,span-.021*grow*(i%3));
+      c.quadraticCurveTo((foot+k)*.5,span*.88,k,knot);
+      c.quadraticCurveTo(k+dx*.36+bend,knot*.38,dx,dy);
+      stroke("#629cf53d",.026);stroke(i%2?"#baecffa8":"#86bcf5ba",.0057);
+      for(let j=0;j<91;j++){
+        const q=(rand()+clock*.092)%1,p=1-q,
+          cx=q<.25?foot+(k-foot)*q*4:k*(1-(q-.25)/.75)+dx*(q-.25)/.75,
+          cy=span*p+dy*q;
+        disc(cx+.024*(rand()-.5),cy,.0016+.004*rand()**3,j%4?"#a3dcff":"#fff7de")
+      }
+    }
+    const fan=s(7.19,10.5,t);
+    if(fan>0){
+      haze(0,0,1.1*spread,.99*spread,"#07162e",.96);haze(0,0,spread,.94*spread,"#0d193e",1);
+      // Light-catching foliage radiates from behind the convex flower cluster.
+      for(let i=0;i<27;i++){
+        const a=tau*i/27+.096*N(17*i)+.14*turn,
+          u=.39*spread*C(a),v=.36*spread*N(a),
+          len=(.636+.146*N(i*7.66))*fan,
+          angle=a+.16*C(i*4.12)+.039*N(.72*clock+i);
+        c.save(); c.translate(u,v); c.scale(1,.852);
+        leaf(0,0,len,angle);leaf(len*.3*C(angle),len*.3*N(angle),len*.49,angle+.48);leaf(0,0,len*.57,angle+2.35);
+        c.restore();
+        if(i%3===0){
+          for(let j=0;j<11;j++){
+            const q=a+.13*N(15*j),r=spread*(.94+.19*C(j*13.83)+.02*N(clock+i));
+            ray(C(q)*r,.84*N(q)*r,j%4?.018:.039,"#f3faff",.83)
+          }
+        }
+      }
+    }
+    if(t>7.47){
+      const tile=bloomSprite();
+      for(const {i,dx,dy,depth,roll,tilt,r,bloom:opening} of flowers){
+        if(r<.003)continue;
+        c.save();c.translate(dx,dy);c.rotate(roll+.072*N(.64*clock+i)+.31*turn+(1-opening)*.67);
+        const fold=.956+.27*(1-opening);
+        c.scale(i===0||i%3===1?r:-r,r*tilt*fold);
+        c.globalAlpha*=s(.01,.33,opening)*Math.min(1,.897+depth*.29);
+        if(!i){
+          if(lunar) c.drawImage(lunar.shade,-lunar.w*.5,-lunar.h*.5,lunar.w,lunar.h);
+          const detail=lunar?s(9.9,12.22,t):0;
+          if(detail<1){
+            c.save(); c.globalAlpha*=1-detail;bloom(open,clock,true);c.restore()
+          }
+          if(detail>0)showLunar(clock,beat,yaw,pitch,detail)
+        }else{
+          c.drawImage(tile,-1.1835,-1.1835,2.367,2.367);
+          if(lunar){
+            c.globalCompositeOperation="lighter";
+            const alpha=c.globalAlpha;
+            for(let j=0;j<lunar.active.length;j+=7){
+              const [gx,gy,ph,rate,b,kind]=lunar.active[j];
+              const a=ph+rate*clock+i*1.48,w=(.5+.5*N(a*2.6))**6;
+              if(w<.11)continue;
+              c.globalAlpha=alpha*w;
+              const rr=.025+.09*b**3;
+              c.drawImage(lunar.lights[kind],gx-rr+.009*C(a),gy-rr+.008*N(a),2*rr,2*rr)
+            }
+          }
         }
         c.restore()
       }
     }
-    c.restore(); c=temp;
+    const bow=s(8.42,10.66,t);
+    if(bow>0){
+      if(!ribbon)ribbon=makeBow();
+      c.save(); c.translate(knotX,knot); c.rotate(.033*N(.91*clock)+.081*turn);
+      c.scale(bow,bow*Math.min(1,.56*span));c.globalAlpha*=bow;
+      c.drawImage(ribbon,-.618,-.284,1.236,.832);
+      ray(.01,.01,.111,"#ffd28c",.6+.35*N(clock*3.1));
+      for(let i=0;i<11;i++){
+        const u=(i/10-.5)*.79;
+        ray(u,-.122*N(u*6.25)**2,.052,"#fff6d6",(.5+.5*C(2.04*clock+i))**6)
+      }
+      c.restore()
+    }
+    c.restore();c=temp;
     c.save(); c.translate(0,hz); c.scale(1,-.45);
     for(let k=0;k<H-hz;k+=3){
       c.globalAlpha=.30*(1-s(0,H-hz,k));
@@ -287,12 +519,14 @@ window.createFallback = function (canvas) {
       c.drawImage(layer,0,hz-v-7,W,7,dx,-v-7,W,7);
     }
     c.restore(); c.drawImage(layer,0,0);
-    if(t>9.8&&h<0)ray(x-.53*radius,y-.62*radius,.099*R,"#b2d9ff",.65+.31*N(clock*3));
   }
 
 
 
-  const mountain=new Image(),valley=new Image(),macro=new Image();macro.src=(window.ROSE_TEXTURES||{}).luna||"luna.webp";
+
+  const mountain=new Image(),valley=new Image(),macro=new Image();
+  macro.onload=()=>window.requestIdleCallback?window.requestIdleCallback(makeLunar,{timeout:2600}):window.setTimeout(makeLunar,100);
+  macro.src=(window.ROSE_TEXTURES||{}).luna||"luna.webp";
   valley.src=(window.ROSE_TEXTURES||{}).dusk||"dusk.webp";
   mountain.src=(window.ROSE_TEXTURES||{}).lake||"lake.webp";
   let ridge, aurora, prism;
