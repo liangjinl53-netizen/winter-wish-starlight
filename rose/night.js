@@ -45,6 +45,23 @@ let sky=new T.Mesh(new T.SphereGeometry(110,48,30),new T.ShaderMaterial({uniform
  void main(){
  vec3 D=normalize(dir);vec2 p=vec2(D.x-.51*(D.z+1.),D.y+.21*(D.z+1.));p.x+=sin(tick*.053)*.018;
  float y=D.y;float x=p.x;
+ float lon=atan(D.x,-D.z),lat=asin(clamp(y,-1.,1.));
+ float scaleX=mix(.702,.43,smoothstep(.54,1.95,screen.x/screen.y));
+ float inFrame=.5+lon*scaleX;
+ float plate=auroraLoaded*(1.-smoothstep(.43,.5,abs(inFrame-.5)))*(1.-smoothstep(2.,3.9,secret));
+ vec2 focus=vec2(inFrame,.177+lat*1.775);
+
+ // The full plate occludes the procedural galaxy on most mobile pixels.
+ // Skip its noise octaves and distant peaks there, including in the mirror.
+ if(plate>=.9999&&focus.y<=.94){
+   vec3 local=texture2D(aurora,focus).rgb;
+   if(focus.y>.33){
+    float star=max(0.,dot(texture2D(sky,vec2(.482+lon/6.283,.664+lat*.361)).rgb,vec3(.26,.55,.19))-.355);
+    vec3 milk=(pow(star,1.84)*2.5+.05*star)*vec3(.68,.76,1.)*skyLoaded;
+    local+=smoothstep(.33,.55,focus.y)*(.44*(curtain(lon,lat,0.,.0)+.57*curtain(lon,lat,.87,1.55))+.13*milk);
+   }
+   gl_FragColor=vec4(local,1.);return;
+ }
  float haze=fb(p*3.5+vec2(12.3,10.8));
  float line=p.y-.10-x*.493+.129*sin(x*4.5+2.0)+.17*(haze-.5);
  float cover=1.-smoothstep(-.5,1.2,act);float alt=smoothstep(3.,8.,secret);
@@ -63,7 +80,6 @@ let sky=new T.Mesh(new T.SphereGeometry(110,48,30),new T.ShaderMaterial({uniform
  c+=vec3(.85,.37,.26)*exp(-abs(y)*85.)*(.084+.4*haze);
  c+=vec3(.21,.058,.13)*(1.-smoothstep(.0,.48,length(vec2(x,y-.1))))*(.37+alt+.1*power);
  c*=1.-.72*smoothstep(-.1,-.7,y);
- float lon=atan(D.x,-D.z),lat=asin(clamp(y,-1.,1.));
  vec2 sUV=vec2(.482+lon/6.283,.664+lat*.361);
  vec3 galaxy=texture2D(sky,sUV).rgb;
  float grain=max(0.,dot(galaxy,vec3(.26,.55,.19))-.355);
@@ -80,10 +96,6 @@ let sky=new T.Mesh(new T.SphereGeometry(110,48,30),new T.ShaderMaterial({uniform
  float mask=rock.a*lakeLoaded*(1.-smoothstep(2.01,3.61,secret)+.68*smoothstep(6.37,8.45,secret));
  c=mix(c,hill,mask*smoothstep(-.055,-.010,lat));
  c=mix(c,vec3(.13,.1,.18),.32*exp(-abs(lat)*23.)*mask);
- float scaleX=mix(.702,.43,smoothstep(.54,1.95,screen.x/screen.y));
- float inFrame=.5+lon*scaleX;
- float plate=auroraLoaded*(1.-smoothstep(.43,.5,abs(inFrame-.5)))*(1.-smoothstep(2.,3.9,secret));
- vec2 focus=vec2(inFrame,.177+lat*1.775);
  vec3 alps=texture2D(aurora,focus).rgb;
  alps+=smoothstep(.33,.55,focus.y)*(.44*aur+.13*milk);
  c=mix(c,alps,plate*(1.-smoothstep(.94,1.07,focus.y)));
@@ -152,11 +164,12 @@ const water=new T.Mesh(new T.PlaneGeometry(400,400),new T.ShaderMaterial({unifor
  c=c*vec3(.57,.47,.62)+vec3(.009,.009,.024)+(.062*rip+.029*chop);
  c+=mix(vec3(.31,.084,.106),vec3(.08,.11,.28),smoothstep(5.,10.,act))*exp(-r*.53)*(.67+1.45*rip);
  float ring=pow(.5+.5*cos(10.*front+1.8*rip),14.);
- c+=vec3(1.,.46,.24)*(ring+.24)*rush*(1.27+.99*rip);
+ vec3 tidal=mix(vec3(.28,.64,1.),vec3(1.,.52,.57),.5+.5*cos(1.8*r+1.4*rip));
+ c+=tidal*(ring+.13)*rush*(.88+.83*rip);
  float wake=pow(.5+.5*cos(r*11.-tick*2.7+1.43*rip),22.)*exp(-r*.78);
- c+=vec3(.91,.43,.275)*wake*(.9+rip)*(.035+.465*smoothstep(2.98,3.47,act)+1.1*pulse+.5*power);
+ c+=vec3(.91,.43,.275)*wake*(.9+rip)*(.035+.35*smoothstep(2.98,3.47,act)+.58*pulse+.5*power);
  float mist=exp(-sq(.9*p.x)-sq(.46*p.y))*.21;
- c+=mix(vec3(.85,.23,.16),vec3(.28,.52,.94),smoothstep(5.,10.,act))*mist*(1.+power+1.35*chop);
+ c+=mix(vec3(.62,.21,.30),vec3(.28,.52,.94),smoothstep(5.,10.,act))*mist*(1.+power+1.35*chop);
  c+=vec3(.45,.29,.32)*max(0.,chop+1.2*rip-.41)*1.2;
  gl_FragColor=vec4(c,1.-smoothstep(1.28,2.48,secret));
  }`}));

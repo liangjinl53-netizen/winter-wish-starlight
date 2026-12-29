@@ -31,83 +31,112 @@ const beats=[0,.737,1.3351,1.858,2.29,2.6239];
 function shine(v,at,rise,tail){
  let z=v-at;return z<0?Math.exp(-z*z/(rise*rise)):Math.exp(-z/tail)
 }
-// The media clock leads when available. A denied play or a network stall
-// must never park the camera. Late audio joins the elapsed scene.
+// A playing media stream is the only transport for the directed shots.
+// A silent (refused, missing or muted) soundtrack has its own monotonic clock.
+// Only an explicit join / replay seeks. Buffering never skips a beat.
 let active=music,age=0,savedIntro=0,anchor=0,run=0,blocked=false,requested=false;
-let reading=-1,movedAt=0,correctedAt=-Infinity;
+let movedAt=0,joined=false,pendingSeek=null;
 function indicator(){
  const on=!muted&&!blocked;
- sound.classList.toggle('playing',on&&!active.paused&&active.readyState>=2);
+ sound.classList.toggle('playing',on&&joined&&!active.paused&&active.readyState>=2);
  sound.setAttribute('aria-pressed',String(on));
  sound.setAttribute('aria-label',on?'关闭音乐':'开启音乐');
  sound.toggleAttribute('data-blocked',blocked&&!muted);
 }
 function seekTo(el,when){
+ pendingSeek=null;
+ if(el.readyState===0){if(when>0)pendingSeek=when;return}
  const at=Number.isFinite(el.duration)&&el.duration>0?when%el.duration:when;
- if(Math.abs(el.currentTime-at)>.018)try{el.currentTime=at}catch{}
+ if(Math.abs(el.currentTime-at)>.012)try{el.currentTime=at}catch{}
+}
+function stopAudio(){
+ ++run;requested=false;joined=false;pendingSeek=null;active.pause();indicator()
+}
+function silent(){
+ blocked=true;stopAudio();anchor=performance.now();indicator()
 }
 function elapsed(){
  const now=performance.now(),dt=Math.max(0,(now-anchor)*.001);
  anchor=now;
- const p=active.currentTime,span=active===music?14.2803:fieldAt;
- if(p!==reading){reading=p;movedAt=now}
- const audioReady=!muted&&!active.paused&&!active.seeking&&!active.error&&active.readyState>=2;
- if(age<span&&audioReady&&now-movedAt<170&&p>.001){
-   if(p+.125<age&&now-correctedAt>1250){
-    correctedAt=now;seekTo(active,age);
-   }else if(p+.125>=age){
-    age=Math.max(age,p);return age;
-   }
+ const directed=state==='film'||hold||state==='flight';
+ if(muted||blocked||!directed){
+   age+=dt;
+   return age
  }
- age+=dt;return age;
+ const p=active.currentTime;
+ if(!active.paused&&!active.seeking&&pendingSeek===null&&active.readyState>=2&&p>age){
+   age=p;movedAt=now;
+   if(!joined){joined=true;indicator()}
+ }else if(now-movedAt>(hold?3400:6000)){
+   // A dead connection cannot trap the visitor in the first shot.
+   silent();
+ }
+ return age
 }
 function play(){
- if(!started||muted||document.hidden||requested||!active.paused&&!active.error)return;
+ if(!started||muted||document.hidden||requested)return;
  const id=++run,el=active;
  if(el.error)el.load();
  el.muted=false;
+ requested=true;blocked=false;joined=false;anchor=movedAt=performance.now();
  seekTo(el,age);
- requested=true;
- const failed=()=>{if(id===run){requested=false;blocked=true;indicator()}};
+ const failed=()=>{if(id===run)silent()};
  try{
   const promise=el.play();
-  if(promise)promise.then(()=>{if(id===run){requested=false;blocked=false;indicator()}},failed);
+  if(promise)promise.then(()=>{if(id===run){requested=false;indicator()}},failed);
   else requested=false
  }catch{failed()}
-}
-function stopAudio(){
- ++run;requested=false;active.pause();indicator()
+ indicator()
 }
 function select(el,pos){
  stopAudio();
- // Park the second track at the cut while the user views the bouquet.
  if(active===encore&&el===music&&encore.readyState>=1)try{encore.currentTime=0}catch{}
- active=el;age=pos;anchor=performance.now();
- reading=-1;movedAt=anchor;correctedAt=-Infinity;
- seekTo(el,pos);el.volume=el===encore?.49:.9;
+ active=el;age=pos;anchor=movedAt=performance.now();
+ el.volume=el===encore?.49:.9;
  page.dataset.track=el.id;play();indicator()
 }
+function reschedule(){
+ if(hold&&joined&&!scheduled&&idx>0&&idx<beats.length&&buffer&&ctx?.state==='running')pulse(idx)
+}
 for(const el of [music,encore]){
+ el.addEventListener('loadedmetadata',()=>{
+  if(el===active&&pendingSeek!==null)seekTo(el,pendingSeek)
+ });
  el.addEventListener('playing',()=>{
-  if(el!==active||muted||document.hidden){el.pause();return}
-  blocked=false;requested=false;
-  if(age<(el===music?14.2803:fieldAt)&&age>el.currentTime+.125&&performance.now()-correctedAt>1250){
-   correctedAt=performance.now();seekTo(el,age)
+  if(el!==active||muted||blocked||document.hidden){el.pause();return}
+  if(el.paused||el.seeking)return;
+  requested=false;joined=true;
+  if(hold){
+    age=Math.max(age,el.currentTime);
+    if(idx===0)pulse(idx++);
+    else reschedule()
   }
   indicator();
  });
+ el.addEventListener('waiting',()=>{
+  if(el!==active||el.readyState>=3)return;
+  joined=false;if(hold)stopPulses();indicator()
+ });
  el.addEventListener('pause',()=>{if(el===active)indicator()});
- el.addEventListener('error',()=>{if(el===active){requested=false;blocked=true;indicator()}});
+ el.addEventListener('error',()=>{if(el===active&&!muted&&el.error)silent()});
 }
 function unlock(e){
- if(muted||!started||document.hidden)return;
- if(e.target?.closest?.('#sound,#back'))return;
- if(active.paused){elapsed();play()}
+ if(muted||document.hidden||e.target?.closest?.('#sound,#back'))return;
+ if(!started){start();return}
+ if(blocked||active.paused){
+  elapsed();
+  if(requested&&active.paused)stopAudio();
+  play()
+ }else if(requested&&!joined&&e.isTrusted){
+  // Some mobile engines leave the initial play promise pending until a gesture.
+  try{active.play()?.catch(()=>{})}catch{}
+ }
 }
 for(const event of ['pointerdown','touchend','click','keydown','WeixinJSBridgeReady'])
  document.addEventListener(event,unlock,{passive:true,capture:true});
 sound.addEventListener('click',()=>{
- muted=!muted&&!blocked;
+ elapsed();
+ muted=!muted&&!blocked;blocked=false;
  for(const el of [music,encore,heart])el.muted=muted;
  if(muted){stopAudio();stopPulses()}else play();
  indicator();
@@ -170,9 +199,9 @@ back.addEventListener('click',()=>{
 function charge(){
  if(state!=='rose'||hold)return;
  if(!muted)prepareFx();
- hold=true;idx=1;savedIntro=elapsed();
+ savedIntro=elapsed();hold=true;idx=0;
  progress.setAttribute('stroke-dashoffset',1);page.classList.add('hold');
- select(encore,0);pulse(0)
+ select(encore,0)
 }
 function pointer(e){
  if(e.isPrimary===false||state!=='rose'&&state!=='field')return;
@@ -210,7 +239,7 @@ window.addEventListener('keydown',e=>{if(e.key==='Escape'&&h>=0)back.click();if(
 window.addEventListener('keyup',e=>{if(e.code==='Space'&&e.target===page)calm()});
 window.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('visibilitychange',()=>{
- last=anchor=performance.now();
+ last=anchor=movedAt=performance.now();
  if(document.hidden){calm();stopAudio()}else play()
 });
 function lite(){
@@ -239,16 +268,16 @@ function tick(){
   cover.style.opacity=String(1-bound((pos-.68)/.95,0,1));
   flash=.22*shine(pos,impactAt,.048,.21)+.13*shine(pos,2.9954,.086,.24)+.1*shine(pos,4.3073,.08,.3)+.11*shine(pos,8.3476,.1,.22)
       +.19*shine(pos,9.5434,.095,.21)+.16*shine(pos,10.449,.065,.24)+.47*shine(pos,fullAt,.065,.32)+.125*shine(pos,13.4792,.11,.4);
-  if(!prepared&&pos>3.52){prepared=true;encore.preload='auto';encore.load();primePulses()}
+  if(!prepared&&pos>4&&(pos>10||muted||blocked||music.buffered.length&&music.buffered.end(0)>16)){prepared=true;encore.preload='auto';encore.load();primePulses()}
   if(pos>=14.2803)scene('rose')
  }else t+=dt;
  if(hold){
   let k=bound(pos/flightAt,0,1);
-  if(idx<beats.length&&beats[idx]<=pos){
+  if((joined||blocked||muted)&&idx<beats.length&&beats[idx]<=pos){
    while(idx+1<beats.length&&beats[idx+1]<=pos)idx++;
    pulse(idx++);
   }
-  const since=pos-beats[idx-1];
+  const since=idx?pos-beats[idx-1]:100;
   beat=Math.exp(-since*12)+.58*Math.exp(-Math.pow((since-.16)*24,2))+.43*k;
   progress.setAttribute('stroke-dashoffset',String(1-k));
   flash=.12*shine(pos,.3019,.05,.19)+.14*shine(pos,1.3351,.065,.16)+.16*shine(pos,2.6239,.07,.18);
@@ -267,5 +296,9 @@ function tick(){
 }
 // Pay the first shader compile cost before the media clock starts.
 draw();
-requestAnimationFrame(tick);
+function enter(){
+ if(!started&&!document.hidden)start();
+ requestAnimationFrame(tick);
+}
+if(render.firstFrame)render.firstFrame(enter);else enter();
 })();

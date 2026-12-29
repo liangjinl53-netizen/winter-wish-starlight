@@ -34,7 +34,7 @@ window.dust=function(T,scene,U,rand){
   w=vec3(sin(ang)*r,ht,cos(ang)*r);
   float swirl=a+tick*1.14;float orbit=3.+5.*pow(y,1.7);
   w=mix(vec3(cos(swirl)*orbit,.1+pow(q,4.)*2.,sin(swirl)*orbit),w,sm(3.85,6.47+s*3.31,t));
-  bright=sm(3.06,4.54,t)*fade*(1.-sm(.73,.99,s)*.96)*(.77-.58*open);sz=.66+.36*p;
+  bright=sm(3.38,4.85,t)*.66*fade*(1.-sm(.73,.99,s)*.96)*(.77-.58*open);sz=.66+.36*p;
   bright*=1.-.34*sm(.35,.55,s)*(1.-sm(.83,.93,s));
  }else if(j<.472){ // pressure release, warm sparks and droplets
   // A first spray follows the bud, then a second halo at full bloom.
@@ -48,9 +48,14 @@ window.dust=function(T,scene,U,rand){
   w=vec3(r*cos(a),max(.05,3.16+height),r*sin(a));
   bright=(1.-sm(.59,3.47,prog))*sm(0.,.085,prog)*1.08;sz=1.21+.65*q;
   if(t<9.58){
-   float age=max(.0,t-3.-.43*q);
-   r=age*(.51+3.15*p);w=vec3(r*cos(a),age*(1.+y*5.-4.44*age),r*sin(a));
-   bright=.345*sm(3.,3.11,t)*(1.-sm(.5,1.45,age))*step(.01,w.y);
+   float age=max(0.,t-2.97-.21*q);
+   float vel=1.18+2.82*y+.64*sin(7.*a);
+   r=.041+age*(.62+2.12*p);
+   w=vec3(r*cos(a),age*(vel-3.31*age),r*sin(a));
+   bright=.28*sm(.0,.185,age)*(1.-sm(.63,1.61,age))*sm(.01,.17,w.y);
+   col=mix(vec3(.39,.76,1.),vec3(1.,.64,.77),.5+.5*cos(3.*a));
+   if(z>.8)col=vec3(1.,.88,.65);
+   sz=.61+.58*p;star=step(.973,q);
   }
  }else if(j<.69){ // crystal halo and stars falling through the foreground
   float s=fract(x+tick*.055);float spin=a+tick*.095;
@@ -82,18 +87,50 @@ window.dust=function(T,scene,U,rand){
    float f=sm(0.,2.7,t);float along=fract(y+.46*tick);float turn=a+tick*.84+1.3*along;
    float dist=.65+.34*along+2.5*pow(q,4.);
    w=tear+vec3(dist*cos(turn),-.91+along*1.98+f*(.98+4.*along),dist*sin(turn));
-   bright=.096*sm(.0,.29,along)*(1.-sm(.76,1.,along))*(1.-sm(2.48,3.,t));
+   bright=.16*sm(.0,.29,along)*(1.-sm(.76,1.,along))*(1.-sm(2.48,3.,t));
    sz=.57+.54*z;
   }
  }else if(j<.798){
   float d=.25+pow(x,.71)*3.85;float an=tick*.28+7.6*d+1.28*v+2.28*pow(y,3.);
   w=vec3(d*cos(an),.026+.24*pow(q,4.)+.032*sin(7.*d+tick*1.4),d*sin(an));
   bright=(.21+power*.24+.46*exp(-abs(t-3.6)))*fade*(1.-sm(.15,1.23,t)+sm(2.66,3.42,t));sz=.73;
+  }else if(j<.94 && t<6.1){
+  float lane=floor(q*3.);
+  float noise=.04+.37*pow(y,5.);
+  float u=fract(x-.16*t-.04*tick);
+  float ang=lane*2.094+3.15*u+t*1.21+tick*.39;
+  float r=.14+.85*u*u+.20*(1.-sm(.1,2.8,t))+noise*v;
+  w=tear+vec3(cos(ang)*r,u*1.81-.11+noise*(2.*z-1.),sin(ang)*r);
+  bright=(1.-sm(2.68,3.11,t))*(.23+.37*sm(.25,2.,t))*(1.-sm(.6,1.,u));
+  if(t>3.1){
+   float k=clamp((t-3.26-.088*lane)/2.67,0.,1.);
+   u=fract(x+.38*k);float arc=sin(3.14159*u);
+   ang=lane*2.094+1.9+5.91*k+u*(1.45+3.95*k)+.56*sin(4.*u+lane);
+   r=(.11+.33*u+1.11*arc)*(.26+1.02*sin(3.14159*k))+noise*v;
+   float lift=arc*(.39+.46*k)+.074*sin(3.*ang)*arc;
+   w=vec3(cos(ang)*r,(.09+2.61*k)*u+lift+noise*(2.*z-1.)+.03,sin(ang)*r);
+   bright=.62*sm(.0,.18,k)*(1.-sm(.69,1.,k))*bell(u);
+  }
+  col=mix(mix(vec3(.39,.75,1.),vec3(1.,.49,.69),step(.5,lane)),vec3(1.,.84,.64),step(1.5,lane));
+  sz=.49+.61*z;star=step(.982,y);if(star>.5)bright*=1.72;
  }else if(j<.94){ // warp past the camera with the swarm
   float weight=sm(1.,3.65,h)*(1.-sm(6.08,9.,h));
   float r=.58+6.*y*y;float an=a+h*.44+.084*r;
   w=vec3(r*cos(an),3.2+r*sin(an),4.-67.*fract(p-h*.24));
   bright=weight*(1.-sm(12.,25.,abs(cameraPosition.z-w.z)));sz=1.85;
+  }else if(j<.978&&t>3.2){
+  // The last bright bead is drawn into the axis of the opening bud.
+  float now=sm(3.8,8.32,t);
+  float tail=x*x*.36;
+  float u=max(0.,now-tail);
+  float spin=u*12.6-.94;
+  float radius=.52*sin(3.14159*u)*(.85+.29*sin(6.*u));
+  float width=.006+tail*(.24+.69*p*p);
+  w=vec3(cos(spin)*radius,.08+2.71*u,sin(spin)*radius)+vec3(v,z-.5,y-.5)*width;
+  col=mix(vec3(1.,.71,.39),vec3(.26,.68,1.),sm(.0,.16,tail));
+  bright=.53*sm(3.79,4.56,t)*(1.-sm(7.88,8.41,t))*(1.-sm(.07,.36,tail));
+  sz=.43+.29*z;star=step(.981,q);
+  if(x<.003){star=1.;sz=2.81;bright*=2.1;}
  }else if(j<.978){
   float f=fract(x+tick*.035);float swirl=2.46+TAU*f+.39*tick;
   float dist=.90+.23*v+.024*sin(a*8.+tick);
@@ -122,4 +159,144 @@ window.dust=function(T,scene,U,rand){
  gl_FragColor=vec4(col,k*alpha);
  }`});
  let cloud=new T.Points(geo,mat);cloud.renderOrder=8;cloud.frustumCulled=false;scene.add(cloud);
+
+ // A flared, scalloped lamella with a falling lip. Both the live camera and
+ // its reflection see the same mesh and the same droplet trajectories.
+ const veil=new T.Mesh(new T.PlaneGeometry(1,1,544,20),new T.ShaderMaterial({
+  uniforms:U,side:T.DoubleSide,transparent:true,depthWrite:false,
+  vertexShader:`
+   uniform float act;
+   varying vec3 pos;
+   varying vec4 uvw;
+   void main(){
+    float age=clamp((act-2.981)/1.45,0.,1.);
+    float a=uv.x*6.2831853, f=uv.y;
+    float bias=.5+.29*cos(a*5.+1.6)+.21*sin(a*8.);
+    float teeth=.5+.5*sin(17.*a+.48*sin(7.*a)+1.1*sin(4.*a));
+    float tine=pow(teeth,2.8)*(.29+.85*bias);
+    float phase=age*(1.12-.23*bias);
+    float loft=sin(3.14159*pow(min(1.,phase),.71));
+    float r=.025+1.01*pow(age,.75)+(.14*f*f+.115*pow(f,5.)+.119*tine*f*f*f)*loft;
+    r+=loft*(.016*sin(a*13.+f*6.-9.*age)+.019*sin(a*6.+f*3.+age*6.));
+    float lip=(.312+.11*bias+.058*cos(9.*a)+.044*sin(4.*a)+.62*tine);
+    float y=.008+loft*(f*(lip-.49*tine)+.49*pow(f,3.)*tine);
+    y+=.022*loft*f*sin(26.*a-6.*f+age*6.);
+    pos=vec3(cos(a)*r,y,sin(a)*r);
+    uvw=vec4(a,f,age,tine);
+    gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);
+   }`,
+  fragmentShader:`
+   varying vec3 pos;
+   varying vec4 uvw;
+   void main(){
+    float a=uvw.x,f=uvw.y,t=uvw.z;
+    float opacity=smoothstep(.0,.061,t)*(1.-smoothstep(.69,.988,t));
+    float stria=sin(a*76.+4.*sin(13.*a+f*2.)-3.*f+7.*t);
+    vec3 n=normalize(cross(dFdx(pos),dFdy(pos)));
+    vec3 view=normalize(cameraPosition-pos);
+    float glancing=1.-abs(dot(n,view));
+    vec3 ray=reflect(-view,n);
+    float gleam=pow(max(0.,1.-abs(ray.y-.13+.06*stria)),14.);
+    float caustic=pow(.5+.5*sin(26.*f+1.9*stria-9.*t+ray.x*4.),7.);
+    float edge=exp(-abs(1.-f)*64.);
+    float glint=1.3*pow(glancing,3.)+.58*gleam+.12*caustic+1.6*edge;
+    float shade=.5+.5*sin(3.*a+ray.y*1.7+sin(5.*a));
+    vec3 prism=mix(vec3(.26,.69,1.),vec3(1.,.48,.74),shade);
+    vec3 color=vec3(.042,.09,.22)+prism*(.19+.39*f+.052*stria)+vec3(.56,.21,.14)*(1.-f)*(1.-f);
+    color+=mix(prism,vec3(.95,.97,1.),.62)*glint;
+    gl_FragColor=vec4(color,opacity*(.25+.47*glint+.10*f));
+   }`,extensions:{derivatives:true}
+ }));
+ veil.renderOrder=3;veil.frustumCulled=false;scene.add(veil);
+ // Tapered filaments trail the falling star, then follow three turning
+ // swells of the spray skywards, around a common rising axis.
+ const sails=new T.Group();
+ for(let lane=0;lane<3;lane++){
+  const mat=new T.ShaderMaterial({
+   uniforms:{...U,lane:{value:lane}},side:T.DoubleSide,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+   vertexShader:`
+    uniform float act,tick,lane;uniform vec3 tear;
+    varying vec3 dye;varying vec3 rib;
+    void main(){
+     float t=act, u=uv.x, v=uv.y*2.-1.;
+     float spin=t*1.21+tick*.39;
+     
+     float d=u*1.81;
+     float a=lane*2.094+3.15*u+spin;
+     float r=.14+.85*u*u+.20*(1.-smoothstep(.1,2.8,t));
+     float opacity=(1.-smoothstep(2.68,3.11,t))*(.4+.6*smoothstep(.25,2.,t));
+     vec3 p=tear+vec3(cos(a)*(r+.041*v),d-.11+v*.051,sin(a)*(r+.041*v));
+     if(t>3.1){
+       float k=clamp((t-3.26-.088*lane)/2.67,0.,1.);
+       float h=(.09+2.61*k)*u;
+       float arc=sin(3.14159*u);
+       a=lane*2.094+1.9+5.91*k+u*(1.45+3.95*k)+.56*sin(4.*u+lane);
+       r=(.11+.33*u+1.11*arc)*(.26+1.02*sin(3.14159*k))+.066*v;
+       float lift=arc*(.39+.46*k)+.074*sin(3.*a)*arc;
+       p=vec3(cos(a)*r,h+lift+.08*v+.03,sin(a)*r);
+       opacity=.8*smoothstep(.0,.18,k)*(1.-smoothstep(.69,1.,k));
+     }
+     rib=vec3(v,u,opacity);
+     dye=mix(mix(vec3(.41,.79,1.),vec3(1.,.48,.76),step(.5,lane)),vec3(1.,.82,.48),step(1.5,lane));
+     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+    }`,
+   fragmentShader:`
+    varying vec3 dye;varying vec3 rib;
+    void main(){
+     float v=rib.x,u=rib.y;
+     float k=.64*exp(-abs(v)*25.)+.11*exp(-abs(v)*3.)+.16*exp(-abs(v-.42)*38.);
+     gl_FragColor=vec4(dye,k*rib.z*pow(max(.0,4.*u*(1.-u)),.64));
+    }`
+  });
+  const turn=new T.Mesh(new T.PlaneGeometry(1,1,112,2),mat);
+  turn.frustumCulled=false;turn.renderOrder=4;sails.add(turn)
+ }
+ scene.add(sails);
+
+ const waterSeed=[];
+ for(let j=0;j<17;j++) {
+   let at=(j+.25)*Math.PI*2;
+   let a=at/17;
+   for(let n=0;n<10;n++)a=(at-.48*Math.sin(7*a)-1.1*Math.sin(4*a))/17;
+   for(let b=0;b<6;b++)waterSeed.push(a,b?(.05+.92*(.5+.5*Math.sin((j+1)*4.91+b*21.63))):0,.5+.5*Math.cos(j*14+b*12));
+ }
+ const beads=new T.BufferGeometry();
+ beads.setAttribute('position',new T.Float32BufferAttribute(waterSeed,3));
+ const droplets=new T.Points(beads,new T.ShaderMaterial({
+  uniforms:U,transparent:true,depthWrite:false,
+  vertexShader:`
+   uniform float act; uniform vec2 screen;
+   varying float alpha;varying vec3 tone;
+   void main(){
+    float a=position.x,b=position.y,j=position.z;
+    float age=clamp((act-2.981)/1.45,0.,1.);
+    float bias=.5+.29*cos(a*5.+1.6)+.21*sin(a*8.);
+    float tine=.29+.85*bias;
+    float loft=sin(3.14159*pow(min(1.,age*(1.12-.23*bias)),.71));
+    float r=.025+1.01*pow(age,.75)+(.255+.119*tine)*loft;
+    r+=loft*(.016*sin(a*13.+6.-9.*age)+.019*sin(a*6.+3.+age*6.));
+    float lift=.312+.11*bias+.058*cos(9.*a)+.044*sin(4.*a)+.62*tine;
+    float y=.008+loft*(lift+.022*sin(26.*a-6.+age*6.));
+    float dt=max(0.,age-.093-.054*j);
+    y+=loft*b*dt*(4.+3.14*j-7.4*dt);
+    r+=b*dt*(1.5+.72*j);
+    a+=b*dt*(j-.5)*1.17;
+    vec4 v=viewMatrix*vec4(r*cos(a),y,r*sin(a),1.);
+    gl_Position=projectionMatrix*v;
+    float rad=mix(1.,.64,step(.001,b))*(1.-.56*b)*(.022+.027*j)*(.53+.47*loft);
+    gl_PointSize=clamp(rad*screen.y/max(.2,-v.z),1.,50.);
+    alpha=smoothstep(.048+.15*b,.18+.15*b,age)*(1.-smoothstep(.54,.98,age))*smoothstep(.01,.17,y);
+    tone=mix(vec3(.32,.67,1.),vec3(1.,.53,.74),.5+.5*sin(a*3.));
+   }`,
+  fragmentShader:`
+   varying float alpha;varying vec3 tone;
+   void main(){
+    vec2 q=gl_PointCoord*2.-1.;float d=dot(q,q);
+    float spec=exp(-18.*dot(q+vec2(.33,.44),q+vec2(.33,.44)));
+    vec3 c=tone*(.57+.5*q.y+.55*d)+vec3(.66,.85,1.)*(.63*exp(-abs(d-.75)*8.)+spec*1.55);
+    gl_FragColor=vec4(c,alpha*(1.-smoothstep(.71,1.,d)));
+   }`
+ }));
+ droplets.frustumCulled=false;droplets.renderOrder=9;scene.add(droplets);
+ return t=>{droplets.visible=veil.visible=t<4.44;sails.visible=t<5.98};
 };

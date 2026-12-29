@@ -10,16 +10,17 @@ window.cinema=function(canvas){
  const rose=makeRose(T,scene,rand);
  const hemi=new T.HemisphereLight(0xfff2ce,0xe1cfff,1.8),light=new T.DirectionalLight(0xffdbbc,2.1);
  light.position.set(-1.5,3,2);scene.add(light,hemi);
- dust(T,scene,U,rand);
+ const splash=dust(T,scene,U,rand);
  const meadow=createMeadow(scene);
  const target=new V(),dv=new V(),down=new V(0,0,0);
- let width=0,height=0,sw=0,sh=0,dpr=0,scale=1,frames=[],prev=0,budget=1;
+ let width=0,height=0,sw=0,sh=0,dpr=0,scale=1,frames=[],prev=0,budget=1,mirrorScale=.45,good=0,mirrorFrame=0,lastReflectT=-1,lastReflectH=-1;
  function size(){
    width=innerWidth;height=innerHeight;
-   dpr=min(devicePixelRatio||1,2.4,Math.sqrt(1890000/(width*height)))*scale;
+   dpr=min(devicePixelRatio||1,3,Math.sqrt(3520000/(width*height)))*scale;
+   if(devicePixelRatio<=1&&width*height<3500000)dpr=1;
    sw=Math.floor(width*dpr);sh=Math.floor(height*dpr);
-   renderer.setSize(sw,sh,false);rt.setSize(Math.floor(sw*.45),Math.floor(sh*.45));
-   camera.aspect=width/height; mirror.aspect=camera.aspect;
+   renderer.setSize(sw,sh,false);rt.setSize(Math.floor(sw*mirrorScale),Math.floor(sh*mirrorScale));
+   mirrorFrame=0;camera.aspect=width/height; mirror.aspect=camera.aspect;
  }
  function render(t,h,clock,yaw,dip,beat,quiet=false){
    if(width!==innerWidth||height!==innerHeight)size();
@@ -31,27 +32,33 @@ window.cinema=function(canvas){
    if(portrait)dist=max(2.24/(ratio*aspect),3.24/ratio);
    const center=2.02,coverD=.794/(ratio*min(.33,aspect*.581));
    // The camera follows only part of the fall, leaving the impact in view.
-   const fall=clamp(t/3),dropY=center*(1-.22*fall-.78*fall*fall);
-   const dropSize=mix(.239,.098,sm(.05,2.91,t))*(1-sm(2.925,3.045,t));
-   env.drop.visible=dropSize>.0001;env.drop.scale.set(dropSize,dropSize*(1+.106*sm(1.,2.5,t)+.016*sin(clock*3.9)),dropSize);env.drop.position.set(0,dropY,0);
+   const fall=clamp(t/3),dropY=center*(1-.13*fall-.87*fall*fall)+.031*sin(clock*2.2)*(1-fall);
+   splash(t);
+   const dropSize=mix(.235,.095,sm(.25,2.91,t))*(1-sm(2.925,3.045,t));
+   env.drop.visible=dropSize>.0001;env.drop.scale.set(dropSize,dropSize*(1+.275*sm(.85,2.73,t)+.016*sin(clock*3.9)),dropSize);env.drop.position.set(0,dropY,0);
    U.tear.value.copy(env.drop.position);U.act.value=t;U.secret.value=h;U.tick.value=clock;U.power.value=beat;
-   rose.update(t,h,clock,yaw*.48+life*.29,dip,beat,min(sh,sw*1.49)/820,budget);
-   let a=.036*sin(PI*fall)-.095*sm(1.,3.,t);
-   a+=sm(2.94,9.93,t)*2.0*PI+.095*reveal;
+   // Pre-empt the fan of twelve additional blooms if even the single rose is slow.
+   const sample=budget<.35&&t>10.31?max(.029,budget*.54):budget;
+   rose.update(t,h,clock,yaw*.48+life*.29,dip,beat,min(sh,sw*1.49)/820,sample);
+   let a=-.085*sin(PI*fall)+.077*sm(1.,3.,t);
+   a+=.246*sm(2.95,4.8,t)-.642*sm(4.88,7.38,t)+.319*sm(7.38,9.93,t);
    if(t>10.)a=drift*flow-yaw*.41+sin((t-10.)*1.14)*.115*(1-flow);
    if(quiet)a=0;
-   let zoom=coverD*(1-.35*sm(0.,1.56,t));
-   zoom=mix(zoom,3.1,sm(1.54,3.02,t));
-   zoom=mix(zoom,5.43,sm(3.,5.47,t));
+   let zoom=coverD*(1-.39*sm(0.,1.75,t));
+   zoom=mix(zoom,portrait?2.65:2.28,sm(1.67,3.09,t));
+   zoom=mix(zoom,portrait?4.34:3.6,sm(3.08,3.94,t));
+   zoom=mix(zoom,5.43,sm(3.94,5.65,t));
    zoom=mix(zoom,2.76,sm(5.87,9.67,t));
    zoom+=.41*sm(9.6,10.33,t);
    let heroDist=dist*(1+.024*life-.045*beat);
    zoom=mix(zoom,heroDist,pull);
    zoom*=1+.027*slow*sm(13.64,14.92,t)*(1-sm(14.92,15.28,t))-.031*slow*sm(15.0,15.31,t)*(1-sm(15.31,16.44,t));
-   let look=mix(dropY-.49+.96*fall,.56,sm(2.69,3.04,t));
-   look=mix(look,.52,sm(3.04,5.59,t));look=mix(look,3.12,sm(5.57,9.55,t));
+   let look=mix(dropY-.49+.91*fall,.37,sm(2.57,3.07,t));
+   look=mix(look,.72,sm(3.05,3.86,t));look=mix(look,.88,sm(3.86,5.57,t));
+   look=mix(look,3.12,sm(5.57,9.55,t));
    look=mix(look,portrait?2.42:2.46,pull);
-   let lift=mix(dropY-.09+1.32*fall,1.85,sm(1.3,3.,t));lift=mix(lift,2.74,sm(3.25,5.2,t));lift=mix(lift,3.57,sm(5.48,9.73,t));
+   let lift=mix(dropY-.09+.49*fall,.64,sm(1.21,3.12,t));
+   lift=mix(lift,1.18,sm(3.09,4.12,t));lift=mix(lift,2.84,sm(4.12,5.93,t));lift=mix(lift,3.57,sm(5.93,9.73,t));
    lift=mix(lift,3.005+.142*life,pull);
    if(h>=0){
     const open=sm(0.,2.,h),ahead=sm(1.65,9.63,h);
@@ -73,16 +80,18 @@ window.cinema=function(canvas){
    meadow(h,clock,camera);
    env.water.visible=false;
    const pix=rose.flower.children[0].material.uniforms.pixel; const native=pix.value;
-   if(h<2.50){
+   const interval=budget<.18&&t>10?3:budget<.42&&t>7?2:1;
+   if(h<2.50&&(!mirrorFrame||mirrorFrame%interval===0||t<.1||abs(t-lastReflectT)>.52||abs(h-lastReflectH)>.42)){
+    lastReflectT=t;lastReflectH=h;
     mirror.fov=fov;mirror.updateProjectionMatrix();
     mirror.position.copy(camera.position);mirror.position.y*=-1;mirror.lookAt(target.x,-target.y,target.z);
     // The tight bud close-up has no reflection above the bottom of the frame.
     const visible=rose.rose.visible;
     if(t>7.75&&t<11.75)rose.rose.visible=false;
-    pix.value*=.455;U.screen.value.set(rt.width,rt.height);renderer.setRenderTarget(rt);renderer.render(scene,mirror);renderer.setRenderTarget(null);
+    pix.value*=mirrorScale;U.screen.value.set(rt.width,rt.height);renderer.setRenderTarget(rt);renderer.render(scene,mirror);renderer.setRenderTarget(null);
     rose.rose.visible=visible;
-    env.water.visible=true;
-   }
+    }
+   mirrorFrame++;env.water.visible=h<2.50;
    pix.value=native;U.screen.value.set(sw,sh);
    renderer.render(scene,camera);
    const now=performance.now();
@@ -91,12 +100,23 @@ window.cinema=function(canvas){
    if(frames.length>=9){
      frames.sort((a,b)=>a-b);
      const ms=frames[4];
-     if(ms>38&&t<15.18){
-       const limit=ms>100?.09375:ms>62?.1875:.4375;
-       const wanted=t<7.5?limit:Math.min(limit,budget*(ms>75?.5:.75));
-       budget=Math.min(budget,Math.max(.078125,Math.round(wanted*64)/64));
-       const target=ms>64?.7:.86;
-       if(scale>target){scale=target;size()}
+     if(ms>39){
+       good=0;
+       // Give up fine reflection samples first. A phone keeps >2 physical pixels
+       // per CSS pixel even under sustained load on a 3x screen.
+       const floor=ms>110?.046875:ms>67?.125:.3125;
+       const next=ms>68?.32:.37;
+       const scaleNext=ms>76?.82:ms>53?.91:1;
+       if(t<7.5)budget=min(budget,floor);
+       else budget=min(budget,max(.046875,Math.round(min(floor,budget*(ms>68?.67:.84))*64)/64));
+       if(mirrorScale>next||scale>scaleNext){
+         mirrorScale=min(mirrorScale,next);scale=min(scale,scaleNext);size();
+       }
+     }else if(ms<28&&++good>=3){
+       good=0;
+       if(scale<1){scale=min(1,scale+.09);size()}
+       else if(t>13&&budget<1)budget=min(1,budget*1.32);
+       else if(mirrorScale<.45){mirrorScale=.45;size()}
      }
      frames.length=0;
    }
@@ -105,6 +125,22 @@ window.cinema=function(canvas){
  render.tap=(x,y,t)=>{
    dv.set(x/width*2-1,1-y/height*2,.25).unproject(camera).sub(camera.position).normalize();
    U.wish.value.copy(camera.position).addScaledVector(dv,4.7);U.wtime.value=t;
+ };
+ // Do not spend the first downbeat compiling and uploading the opening scene.
+ render.firstFrame=done=>{
+   const gl=renderer.getContext();
+   if(!gl.fenceSync){requestAnimationFrame(done);return}
+   const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+   if(!fence){requestAnimationFrame(done);return}
+   gl.flush();
+   const end=performance.now()+1350;
+   function ready(){
+     if(!gl.isContextLost()&&performance.now()<end&&gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED){
+       requestAnimationFrame(ready);return
+     }
+     gl.deleteSync(fence);done()
+   }
+   requestAnimationFrame(ready)
  };
  return render
 };
