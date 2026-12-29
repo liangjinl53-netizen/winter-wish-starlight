@@ -109,7 +109,7 @@ window.dust=function(T,scene,U,rand){
    r=(.11+.33*u+1.11*arc)*(.26+1.02*sin(3.14159*k))+noise*v;
    float lift=arc*(.39+.46*k)+.074*sin(3.*ang)*arc;
    w=vec3(cos(ang)*r,(.09+2.61*k)*u+lift+noise*(2.*z-1.)+.03,sin(ang)*r);
-   bright=.62*sm(.0,.18,k)*(1.-sm(.69,1.,k))*bell(u);
+   bright=.62*(1.-sm(4.01,5.14,t))*sm(.0,.18,k)*(1.-sm(.69,1.,k))*bell(u);
   }
   col=mix(mix(vec3(.39,.75,1.),vec3(1.,.49,.69),step(.5,lane)),vec3(1.,.84,.64),step(1.5,lane));
   sz=.49+.61*z;star=step(.982,y);if(star>.5)bright*=1.72;
@@ -143,6 +143,11 @@ window.dust=function(T,scene,U,rand){
   bright=sm(0.,.08,f)*(1.-sm(.26,1.44,f));sz=1.43;
  }
  if(j>=.472&&j<.618&&q>.996) {sz*=1.65;bright*=1.34;}
+ if(t>4.01&&t<14.8){
+   if(j<.238||j>=.94&&j<.978)bright*=1.-sm(4.01,5.14,t)+sm(12.36,14.8,t);
+   if(j>=.472&&j<.618)bright*=sm(12.49,14.8,t);
+   if(j>.238&&j<.472&&t>9.5)bright*=sm(12.22,14.5,t);
+ }
  if(bright<.006){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;alpha=0.;return;}
  vec4 view=viewMatrix*vec4(w,1.);
  gl_Position=projectionMatrix*view;
@@ -234,7 +239,7 @@ window.dust=function(T,scene,U,rand){
        r=(.11+.33*u+1.11*arc)*(.26+1.02*sin(3.14159*k))+.066*v;
        float lift=arc*(.39+.46*k)+.074*sin(3.*a)*arc;
        p=vec3(cos(a)*r,h+lift+.08*v+.03,sin(a)*r);
-       opacity=.8*smoothstep(.0,.18,k)*(1.-smoothstep(.69,1.,k));
+       opacity=.8*(1.-smoothstep(4.01,5.14,t))*smoothstep(.0,.18,k)*(1.-smoothstep(.69,1.,k));
      }
      rib=vec3(v,u,opacity);
      dye=mix(mix(vec3(.41,.79,1.),vec3(1.,.48,.76),step(.5,lane)),vec3(1.,.82,.48),step(1.5,lane));

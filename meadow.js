@@ -63,7 +63,7 @@ window.createMeadow = function createMeadow(scene) {
     c.fillStyle='#7b3a48';c.beginPath();c.ellipse(0,402,11,100,0,0,TAU);c.fill();
     c.strokeStyle='#ffcf80';c.lineWidth=3;c.stroke();bead(c,0,303,15,'#ffce98');
   });
-  const N=76, flaps=new Float32Array(N*4), poses=new Float32Array(N*4);
+  const N=96, flaps=new Float32Array(N*4), poses=new Float32Array(N*4);
   const wingPos=[],wingIdx=[],wingUv=[];
   for(const side of [-1,1])for(let j=0;j<=6;j++)for(let i=0;i<=9;i++){
     if(i<9&&j<6)rect(wingIdx,wingPos.length/3,10);
@@ -100,11 +100,13 @@ window.createMeadow = function createMeadow(scene) {
     drift.push([k,side,depth,rand(),i?(i<=12?(.13+rand()*.08):.12+rand()*.13):.32,
       i<=12?d*(rand()-.5)*.52:S(k)*d, i===0?2.14:i<=12?2.25+rand()*.30*d:1.67+rand()**1.42*5.5,i<=12?-52-d:C(k)*d-52]);
   }
-  for(let i=13;i<=20;i++) {
-    const d=4.7+(i-13)*.83;
-    drift[i][5]=d*C(i*2.39)*.396;
-    drift[i][6]=2.2+d*(.15+.134*S(i*3.78));
-    drift[i][7]=-52-d;
+  // Place the settled flock in two staggered rings around the final camera.
+  // Only the lead group stays by the lake. Rotating away reveals fresh pairs.
+  for(let i=7;i<N;i++) {
+    const a=i*2.3999632,d=(i%5===0?3.9:7.9)+rand()*9;
+    drift[i][5]=S(a)*d;
+    drift[i][6]=2.11+d*(-.23+rand()*.51);
+    drift[i][7]=-52-C(a)*d;
   }
   function fly(t,camera) {
     const data=wingGeo.attributes.insect.array, movement=wingGeo.attributes.flight.array;
@@ -145,16 +147,16 @@ window.createMeadow = function createMeadow(scene) {
 
 
   const dew=[],stars=[];
-  for(let i=0;i<650;i++){
-    const d=2.1+rand()*20.;
-    dew.push((rand()-.5)*d*2.3,1.95+(rand()-.7)*d*.55,-52-d);
+  for(let i=0;i<1570;i++){
+    const d=2.2+rand()*20.,a=i*2.3999632;
+    dew.push(S(a)*d,2.11+(rand()-.65)*d*.78,-52-C(a)*d);
     stars.push(rand()*TAU,rand(),rand())
   }
   const fireflies=new T.Points(geometry(dew,{phase:[3,stars]}),
     new T.ShaderMaterial({uniforms,...glow,
       vertexShader:'uniform float timeM,arrival; attribute vec3 phase; varying vec2 shimmer; void main(){vec3 p=position;float a=timeM*(.34+phase.y)+phase.x;'+
         'p+=vec3(.29*cos(a),.21*sin(a*2.)-6.*(1.-arrival),.14*sin(a));vec4 mv=viewMatrix*vec4(p,1.);'+
-        'shimmer=vec2(pow(.5+.5*sin(a*3.1),2.)*.91+.08,phase.z);gl_PointSize=clamp((29.+phase.y*156.)/max(1.,-mv.z),3.,64.);gl_Position=projectionMatrix*mv;}',
+        'shimmer=vec2(arrival*(pow(.5+.5*sin(a*3.1),2.)*.91+.08),phase.z);gl_PointSize=clamp((29.+phase.y*156.)/max(1.,-mv.z),3.,64.);gl_Position=projectionMatrix*mv;}',
       fragmentShader:'varying vec2 shimmer;void main(){vec2 u=gl_PointCoord*2.-1.;float d=dot(u,u);float f=.34*exp(-4.*d)+1.17*exp(-66.*d)+.45*max(0.,1.-d)*exp(-77.*abs(u.x*u.y));'+
         'gl_FragColor=vec4(1.,.52+.35*shimmer.y,.32+.24*shimmer.y,shimmer.x*f);}'}));
   fireflies.frustumCulled=false;fireflies.renderOrder=7;garden.add(fireflies);
@@ -180,23 +182,66 @@ window.createMeadow = function createMeadow(scene) {
     verts.push(u*(.23+.72*S(v*2.07)),1.85*(v-.5)-.39*u*u*v,.45*u*u+.22*S(5.*v));
     leafUv.push(u,v)
   }
-  for(let i=0;i<44;i++){flakes.push(rand(),rand(),rand(),rand());angles.push(rand(),rand(),rand())}
+  for(let i=0;i<154;i++){flakes.push((i*.381966)%1,rand(),rand(),rand());angles.push(rand(),rand(),rand())}
   mesh(garden,geometry(verts,{uv:[2,leafUv]},flowerIndex,{flake:[4,flakes],spin:[3,angles]}),
     `uniform float timeM,arrival;attribute vec4 flake;attribute vec3 spin;varying vec3 v;
     void main(){float t=timeM;float a=spin.x*6.28+t*(.34+spin.z);
      float s=fract(flake.y+t*(.047+.025*spin.x));
-     float d=2.+12.*flake.z;
-     vec3 drift=vec3((flake.x-.5)*1.74*d+sin(a)*.46,2.3+(.58-s)*d,-52.-d);
-     vec3 p=position*(.023+spin.y*.065);
+     float d=2.24+12.*flake.z;
+     float az=flake.x*6.283185+.051*t+.048*sin(a);
+     vec3 drift=vec3(sin(az)*d+sin(a)*.41,2.2+(.57-s)*d*1.3,-52.-cos(az)*d);
+     vec3 p=position*(.028+spin.y*.062);
      p.xz=mat2(cos(a),-sin(a),sin(a),cos(a))*p.xz;
      float f=a*1.58+flake.w*5.;
      p.xy=mat2(cos(f),-sin(f),sin(f),cos(f))*p.xy;
      gl_Position=projectionMatrix*viewMatrix*vec4(p+drift,1.);
-     v=vec3(uv,arrival*smoothstep(0.,.17,s)*(1.-smoothstep(.7,1.,s)));}`,
+     v=vec3(uv,arrival*smoothstep(0.,.17,s)*(1.-smoothstep(.81,1.,s)));}`,
     `varying vec3 v;void main(){float e=pow(abs(v.x),4.);
-     vec3 c=mix(vec3(.33,.012,.088),vec3(1.,.24,.36),v.y*.72+e*.44);
+     vec3 c=mix(vec3(.25,.014,.058),vec3(.98,.25,.34),v.y*.64+e*.5);
      gl_FragColor=vec4(c,v.z*.74);}`,{transparent:true,depthWrite:false},9);
-  return function update(t,clock,camera) {
+  // A few close wings lead the spray. Bank the distant group behind the
+  // whale and carry their gold motes forward into the falling stars.
+  const here=new T.Vector3();
+  function escort(t,clock,camera) {
+    const data=wingGeo.attributes.insect.array, movement=wingGeo.attributes.flight.array;
+    const height=Math.tan(camera.fov*PI/360),wide=camera.aspect;
+    const depth=camera.position.length(),pass=smooth(5.47,8.76,t);
+    const n=23;
+    data.fill(0);
+    for(let i=0;i<n;i++){
+      const [k,f,d,p]=drift[i],j=i*4,side=i%2===0?1:-1;
+      const enter=smooth(5.57+f,6.61+f,t),exit=smooth(10.21+p,11.81+p*.61,t);
+      const r=t*(.71+.27*p)+k+f*1.1;
+      const bank=(.48+.44*f)*C(.85*r);
+      let nx=side*(.21+.74*f+.21*S(r*1.61))+.085*S(3.05*r);
+      let ny=-.31+(1.-pass)*(.08+.25*S(k)) + pass*(p*1.34-.24)+.081*C(r*2.6);
+      if(i<3){
+        nx=side*(.68+.146*S(r*1.5)+.058*C(r*2.97));
+        ny=-.34+pass*[.12,.73,1.02][i]+.077*S(r*2.76);
+      }
+      ny-=exit*(.41+p*.5);
+      if(i>2){
+        // Leave the rostrum unobstructed on the profile shot.
+        const avoid=smooth(.0,.34,nx)*smooth(.0,.18,ny)*(1-smooth(.48,.78,ny));
+        ny+=avoid*.26*pass;
+      }
+      const z=depth*(i<3?.65+i*.105:1.01+.34*S(r*.54));
+      const ww=height*z*min(wide,1);
+      here.set(nx*height*z*wide,ny*height*z,-z).applyMatrix4(camera.matrixWorld);
+      data[j]=here.x;data[j+1]=here.y;data[j+2]=here.z;
+      data[j+3]=ww*enter*(1-exit)*(i<3?.122-.024*i:.024+.032*p)*smooth(.01,.39,here.y);
+      movement[j]=k+clock*(11+5*f)+.47*S(3.6*r);
+      movement[j+1]=.05+.39*C(r*1.85);
+      movement[j+2]=bank+.15*C(r*4.6);
+      movement[j+3]=.31+.48*S(k+r*.67);
+    }
+    wingGeo.attributes.insect.needsUpdate=wingGeo.attributes.flight.needsUpdate=true;
+  }
+  return function update(t,clock,camera,opening) {
+    if(t<0&&((opening>5.45&&opening<12.47)||opening<.001)){
+      root.visible=true;garden.visible=false;
+      uniforms.timeM.value=clock;escort(opening,clock,camera);return;
+    }
     root.visible=t>=0;
     if(!root.visible)return;
     garden.visible=t>6.67;
