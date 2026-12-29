@@ -8,7 +8,7 @@ function tex(key){
  map.wrapS=T.RepeatWrapping;
  U[key]={value:map};
 }
-tex('aurora');tex('sky');tex('lake');tex('dusk');U.angle={value:new T.Vector2()};
+tex('aurora');tex('sky');tex('lake');U.angle={value:new T.Vector2()};
 const data=new Uint8Array(256*256*4);for(let i=0;i<data.length;i++)data[i]=Math.floor(rand()*256);
 const noise=new T.DataTexture(data,256,256,T.RGBAFormat);noise.wrapS=noise.wrapT=T.RepeatWrapping;noise.minFilter=noise.magFilter=T.LinearFilter;noise.needsUpdate=true;U.tex.value=noise;
 const nlib=`
@@ -23,9 +23,9 @@ const nlib=`
 let sky=new T.Mesh(new T.SphereGeometry(110,48,30),new T.ShaderMaterial({uniforms:U,side:T.BackSide,depthWrite:false,
  vertexShader:`varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);}`,
  fragmentShader:nlib+`varying vec3 dir;
- uniform sampler2D lake,sky,dusk,aurora;
+ uniform sampler2D lake,sky,aurora;
  uniform float auroraLoaded;
- uniform float lakeLoaded,skyLoaded,duskLoaded;
+ uniform float lakeLoaded,skyLoaded;
  uniform vec2 angle,screen;
  vec3 curtain(float az,float el,float k,float phase){
  float t=tick*.105+phase, w=az*3.1+.31*sin(t*1.17);
@@ -53,7 +53,7 @@ let sky=new T.Mesh(new T.SphereGeometry(110,48,30),new T.ShaderMaterial({uniform
 
  // The full plate occludes the procedural galaxy on most mobile pixels.
  // Skip its noise octaves and distant peaks there, including in the mirror.
- if(plate>=.9999&&focus.y<=.94){
+ if(plate>=.9999&&focus.y<=.88){
    vec3 local=texture2D(aurora,focus).rgb;
    if(focus.y>.33){
     float star=max(0.,dot(texture2D(sky,vec2(.482+lon/6.283,.664+lat*.361)).rgb,vec3(.26,.55,.19))-.355);
@@ -98,26 +98,7 @@ let sky=new T.Mesh(new T.SphereGeometry(110,48,30),new T.ShaderMaterial({uniform
  c=mix(c,vec3(.13,.1,.18),.32*exp(-abs(lat)*23.)*mask);
  vec3 alps=texture2D(aurora,focus).rgb;
  alps+=smoothstep(.33,.55,focus.y)*(.44*aur+.13*milk);
- c=mix(c,alps,plate*(1.-smoothstep(.94,1.07,focus.y)));
- float dawn=smoothstep(4.4,8.37,secret);
- c=mix(c,vec3(.91,.31,.21)+vec3(.12,.35,.18)*exp(-abs(lat)*3.2),dawn*.70);
- float garden=duskLoaded*smoothstep(5.9,8.36,secret);
- if(garden>.0){
- vec2 s=gl_FragCoord.xy/screen;
- float ar=screen.x/screen.y;
- vec2 fit=vec2(min(1.,ar*.75),min(1.,1.3333/ar));
- float rise=smoothstep(6.42,10.95,secret);
- fit*=mix(.55,1.,rise);
- vec2 uvv=vec2(.50,mix(.296,.498,rise))+(s-.5)*fit*.968;
- uvv+=vec2(clamp(angle.x,-1.,1.),clamp(angle.y,-1.,1.))*(1.-fit*.968)*.475*rise;
- vec3 scene=texture2D(dusk,clamp(uvv,vec2(.001),vec2(.999))).rgb;
- float lakeMask=smoothstep(.39,.421,uvv.y)*(1.-smoothstep(.548,.569,uvv.y))*(1.-smoothstep(.03,.133,abs(uvv.x-.501)));
- float glimmer=pow(noi(uvv*vec2(119.,623.)+vec2(tick*.34,tick*2.3)),5.);
- scene+=vec3(.24,.18,.094)*lakeMask*(glimmer-.068)*smoothstep(.34,.82,scene.g);
- scene+=vec3(.12,.077,.038)*exp(-length((uvv-vec2(.501,.652))*vec2(9.,14.)))*(.7+.3*sin(tick*.39));
- scene+=vec3(.061,.026,.044)*exp(-abs(uvv.y-.62)*38.)*(.8+.2*sin(tick*.8));
- c=mix(c,scene,garden);
- }
+ c=mix(c,alps,plate*(1.-smoothstep(.88,.997,focus.y)));
  gl_FragColor=vec4(c,1.);
  }`.replace('smoothstep(-.1,-.7,y)','(1.-smoothstep(-.7,-.1,y))')}));
 sky.renderOrder=-20;sky.frustumCulled=false;scene.add(sky);
@@ -159,13 +140,18 @@ const water=new T.Mesh(new T.PlaneGeometry(400,400),new T.ShaderMaterial({unifor
  float rush=exp(-abs(front)*.84)*pulse;
  vec2 u=gl_FragCoord.xy/screen;
  float amp=1./(.63+.045*d);
+ float breach=act-5.53;
+ float bow=length(p+vec2(.46,0.))-3.46*max(0.,breach);
+ float crash=smoothstep(0.,.10,breach)*(1.-smoothstep(.66,2.87,breach))*exp(-.68*abs(bow));
  vec2 off=vec2(.018*chop,.057*rip+.024*chop+.003*wave+.055*sin(14.*front)*rush)*amp;
+ off+=crash*vec2(.016*chop,.04*sin(11.*bow));
  vec3 c=texture2D(mirror,clamp(vec2(u.x,1.-u.y)+off,vec2(.001),vec2(.999))).rgb;
  c=c*vec3(.57,.47,.62)+vec3(.009,.009,.024)+(.062*rip+.029*chop);
  c+=mix(vec3(.31,.084,.106),vec3(.08,.11,.28),smoothstep(5.,10.,act))*exp(-r*.53)*(.67+1.45*rip);
  float ring=pow(.5+.5*cos(10.*front+1.8*rip),14.);
  vec3 tidal=mix(vec3(.28,.64,1.),vec3(1.,.52,.57),.5+.5*cos(1.8*r+1.4*rip));
  c+=tidal*(ring+.13)*rush*(.88+.83*rip);
+ c+=mix(vec3(.36,.74,1.),vec3(1.,.46,.29),smoothstep(.2,1.3,breach))*crash*(.2+pow(.5+.5*cos(15.*bow+2.*rip),9.));
  float wake=pow(.5+.5*cos(r*11.-tick*2.7+1.43*rip),22.)*exp(-r*.78);
  c+=vec3(.91,.43,.275)*wake*(.9+rip)*(.035+.35*smoothstep(2.98,3.47,act)+.58*pulse+.5*power);
  float mist=exp(-sq(.9*p.x)-sq(.46*p.y))*.21;

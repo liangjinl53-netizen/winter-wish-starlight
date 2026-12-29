@@ -50,7 +50,7 @@ function seekTo(el,when){
  if(Math.abs(el.currentTime-at)>.012)try{el.currentTime=at}catch{}
 }
 function stopAudio(){
- ++run;requested=false;joined=false;pendingSeek=null;active.pause();indicator()
+ stopCall();++run;requested=false;joined=false;pendingSeek=null;active.pause();indicator()
 }
 function silent(){
  blocked=true;stopAudio();anchor=performance.now();indicator()
@@ -75,6 +75,7 @@ function elapsed(){
 }
 function play(){
  if(!started||muted||document.hidden||requested)return;
+ if(active===music&&age<8.31)prepareFx();
  const id=++run,el=active;
  if(el.error)el.load();
  el.muted=false;
@@ -122,6 +123,7 @@ for(const el of [music,encore]){
 }
 function unlock(e){
  if(muted||document.hidden||e.target?.closest?.('#sound,#back'))return;
+ prepareFx();
  if(!started){start();return}
  if(blocked||active.paused){
   elapsed();
@@ -144,15 +146,61 @@ sound.addEventListener('click',()=>{
 // Use the small, original heart effect. Schedule beats on the audio thread
 // so a slow graphics frame cannot delay all the following impacts.
 let ctx,buffer,pulses=[],scheduled=false,fxData;
+// The song is the transport. Schedule a separate four-second sound at the breach.
+const call=$('call'),breach=4.3073;
+let voice=null,cry=null,voiceAt=0,callDenied=false;
+function stopCall(){
+ if(!voice)return;
+ if(voice===call)call.pause();
+ else {try{voice.stop()}catch{} voice.disconnect()}
+ voice=null
+}
+for(const ev of ['pause','seeking','waiting','stalled'])music.addEventListener(ev,()=>{
+ if(ev!=='stalled'||music.readyState<3)stopCall()
+});
+function syncCall(pos){
+ if(muted||blocked||!joined||music.paused||music.seeking||music.readyState<2||pos<breach-.85||pos>=breach+4){
+  stopCall();return
+ }
+ const offset=music.currentTime-breach;
+ if(voice===call){
+  if(!call.seeking&&call.readyState>=2&&offset>=0&&Math.abs(call.currentTime-offset)>.14)
+   try{call.currentTime=offset}catch{}
+  return
+ }
+ if(voice){
+  if(ctx.state==='running'&&Math.abs(ctx.currentTime-voiceAt-offset)<.12)return;
+  stopCall()
+ }
+ if(cry&&ctx?.state==='running'){
+  if(offset>=cry.duration-.012)return;
+  const node=ctx.createBufferSource(),gain=ctx.createGain();
+  node.buffer=cry;gain.gain.value=.65;
+  node.connect(gain);gain.connect(ctx.destination);
+  node.onended=()=>{node.disconnect();gain.disconnect()};
+  voiceAt=ctx.currentTime-offset;
+  node.start(Math.max(ctx.currentTime,voiceAt),Math.max(offset,0));
+  voice=node
+ }else if(!callDenied&&offset>=0&&offset<3.94){
+  // An in-app browser may allow HTML media before it enables Web Audio.
+  voice=call;call.volume=.65;call.muted=false;
+  try{
+   call.currentTime=offset;
+   call.play()?.catch(()=>{if(voice===call){voice=null;callDenied=true}})
+  }catch{voice=null;callDenied=true}
+ }
+}
 function primePulses(){
  if(fxData)return;
  if(heart.src.startsWith("file:")){fxData=Promise.resolve(null);return}
  fxData=fetch(heart.src).then(r=>r.arrayBuffer()).catch(()=>null)
 }
 function prepareFx(){
+ callDenied=false;
  try{
   if(!ctx){
    ctx=new (window.AudioContext||window.webkitAudioContext)();
+   if(!call.src.startsWith('file:'))fetch(call.src).then(r=>r.arrayBuffer()).then(bytes=>ctx.decodeAudioData(bytes,b=>cry=b,()=>{})).catch(()=>{});
    primePulses();
    fxData.then(bytes=>{if(bytes)ctx.decodeAudioData(bytes,b=>buffer=b,()=>{})});
   }
@@ -221,8 +269,8 @@ function drag(e){
  if(!down.moved&&Math.hypot(dx,dy)<13)return;
  if(!down.moved){const p=down;p.moved=true;if(hold){calm();down=p}}
  let field=state==='field';
- cx=bound(down.ox-dx/innerWidth*(field?2.3:1.56),field?-1.04:-.92,field?1.04:.92);
- cy=bound(down.oy+dy/innerHeight*(field?1.82:.84),field?-.45:-.27,field?.45:.27);
+ cx=field?down.ox-dx/innerWidth*(innerWidth/innerHeight<.88?1.17:2.31):bound(down.ox-dx/innerWidth*1.56,-.92,.92);
+ cy=bound(down.oy+dy/innerHeight*(field?.89:.84),field?-.35:-.27,field?.35:.27);
 }
 function release(e){
  if(down&&down.id===e.pointerId){
@@ -264,9 +312,10 @@ function tick(){
  const pos=elapsed();
  let flash=0;
  if(state==='film'){
+  syncCall(pos);
   t=intro(pos);
   cover.style.opacity=String(1-bound((pos-.68)/.95,0,1));
-  flash=.22*shine(pos,impactAt,.048,.21)+.13*shine(pos,2.9954,.086,.24)+.1*shine(pos,4.3073,.08,.3)+.11*shine(pos,8.3476,.1,.22)
+  flash=.22*shine(pos,impactAt,.048,.21)+.13*shine(pos,2.9954,.086,.24)+.255*shine(pos,4.3073,.08,.3)+.165*shine(pos,8.3476,.1,.22)
       +.19*shine(pos,9.5434,.095,.21)+.16*shine(pos,10.449,.065,.24)+.47*shine(pos,fullAt,.065,.32)+.125*shine(pos,13.4792,.11,.4);
   if(!prepared&&pos>4&&(pos>10||muted||blocked||music.buffered.length&&music.buffered.end(0)>16)){prepared=true;encore.preload='auto';encore.load();primePulses()}
   if(pos>=14.2803)scene('rose')
@@ -288,7 +337,8 @@ function tick(){
   flash=.36*shine(pos,flightAt,.05,.43)+.115*shine(pos,6.1533,.12,.36)+.28*shine(pos,10.1123,.46,.76);
   if(pos>=fieldAt&&state!=='field')scene('field')
  }
- x+=(cx-x)*(1-Math.exp(-5*dt));y+=(cy-y)*(1-Math.exp(-5*dt));
+ const follow=1-Math.exp(-(state==='field'?11:5)*dt);
+ x+=(cx-x)*follow;y+=(cy-y)*follow;
  $('light').style.opacity=String((flash+.18*beat)*(reduce?.26:1));
  const gain=hold?.49:.9;
  if(Math.abs(active.volume-gain)>.02)active.volume=bound(active.volume+(gain-active.volume)*Math.min(1,dt*8),0,1);

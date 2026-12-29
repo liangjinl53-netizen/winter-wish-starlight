@@ -11,7 +11,8 @@ window.cinema=function(canvas){
  const hemi=new T.HemisphereLight(0xfff2ce,0xe1cfff,1.8),light=new T.DirectionalLight(0xffdbbc,2.1);
  light.position.set(-1.5,3,2);scene.add(light,hemi);
  const splash=dust(T,scene,U,rand);
- const meadow=createMeadow(scene);
+ const meadow=createMeadow(scene),whale=starWhale(T,scene,U,rose.faces);
+ const valley=roseValley(),pan=valley.webgl(T,scene);
  const target=new V(),dv=new V(),down=new V(0,0,0);
  let width=0,height=0,sw=0,sh=0,dpr=0,scale=1,frames=[],prev=0,budget=1,mirrorScale=.45,good=0,mirrorFrame=0,lastReflectT=-1,lastReflectH=-1;
  function size(){
@@ -39,7 +40,12 @@ window.cinema=function(canvas){
    U.tear.value.copy(env.drop.position);U.act.value=t;U.secret.value=h;U.tick.value=clock;U.power.value=beat;
    // Pre-empt the fan of twelve additional blooms if even the single rose is slow.
    const sample=budget<.35&&t>10.31?max(.029,budget*.54):budget;
-   rose.update(t,h,clock,yaw*.48+life*.29,dip,beat,min(sh,sw*1.49)/820,sample);
+   if(t>16.52||h>=0)valley.prepare();
+   whale(t,aspect,budget,quiet);
+   // Let the flukes disintegrate before the stems emerge. Catch up only
+   // in the final 3.5 seconds, with the outer blooms on the last downbeat.
+   const bloomT=t>=15.25?t:5.5+9.75*clamp((t-11.42)/3.83);
+   rose.update(bloomT,h,clock,yaw*.48+life*.29,dip,beat,min(sh,sw*1.49)/820,sample);
    let a=-.085*sin(PI*fall)+.077*sm(1.,3.,t);
    a+=.246*sm(2.95,4.8,t)-.642*sm(4.88,7.38,t)+.319*sm(7.38,9.93,t);
    if(t>10.)a=drift*flow-yaw*.41+sin((t-10.)*1.14)*.115*(1-flow);
@@ -60,6 +66,17 @@ window.cinema=function(canvas){
    let lift=mix(dropY-.09+.49*fall,.64,sm(1.21,3.12,t));
    lift=mix(lift,1.18,sm(3.09,4.12,t));lift=mix(lift,2.84,sm(4.12,5.93,t));lift=mix(lift,3.57,sm(5.93,9.73,t));
    lift=mix(lift,3.005+.142*life,pull);
+   const track=sm(3.79,5.55,t)*(1-sm(10.92,14.61,t));
+   const tall=1-sm(.53,1.42,aspect),whaleSize=1.46+.36*(1-tall);
+   const rush=sm(5.26,7.14,t)*(1-sm(7.15,8.66,t));
+   const perch=max((2.14-.34*tall)/(ratio*aspect),(1.81+.77*tall)/ratio)*whaleSize;
+   const breach=sm(5.39,9.28,t);
+   const liftArc=1-pow(1-sm(5.42,9.34,t),2.1);
+   a=mix(a,slow*(.18-.34*sm(5.35,9.96,t)),track);
+   zoom=mix(zoom,perch*(.68+.32*sm(6.69,8.75,t)+.26*sm(9.58,11.93,t)-(.02+.06*tall)*rush*slow),track);
+   const apex=1.63+1.05*tall;
+   look=mix(look,whaleSize*mix(.26,apex,liftArc)-(apex*whaleSize-2)*sm(10.,12.7,t),track);
+   lift=mix(lift,whaleSize*(.24+.60*breach+.58*sm(10.,12.55,t)),track);
    if(h>=0){
     const open=sm(0.,2.,h),ahead=sm(1.65,9.63,h);
     look=mix(look,3.41,open);lift=mix(lift,3.5,open);a*=1.-open;
@@ -70,14 +87,15 @@ window.cinema=function(canvas){
      let y=3.5-.32*sm(2.,7.72,h)-1.08*sm(7.6,10.6,h);
      U.angle.value.set((yaw+drift)*.9,dip*2.1);
      let x=sin(PI*ahead*3.)*.48*slow; y+=sin(PI*ahead*4.)*.19*slow+.065*sin(clock*.52);
-     let gaze=sm(7.6,10.6,h),turn=(yaw+drift)*gaze;
+     let gaze=sm(7.6,10.6,h),turn=yaw*gaze;
      camera.position.set(x+sin(a)*zoom,y,z);
-     target.set(x+8*sin(turn),y+.17*gaze+dip*5.*gaze,z-8*cos(turn));
+     target.set(x+8*sin(turn),y+.17*gaze+Math.tan(dip)*8.*gaze,z-8*cos(turn));
     }
    }
    if(h<=1.65){camera.position.set(zoom*sin(a),lift,zoom*cos(a));target.set(0,look,0);}
    camera.fov=fov;camera.updateProjectionMatrix();camera.lookAt(target);camera.updateMatrixWorld();
-   meadow(h,clock,camera);
+   meadow(h,clock,camera,t);
+   pan(h,clock,yaw,dip,aspect);
    env.water.visible=false;
    const pix=rose.flower.children[0].material.uniforms.pixel; const native=pix.value;
    const interval=budget<.18&&t>10?3:budget<.42&&t>7?2:1;

@@ -361,7 +361,7 @@ window.makeRose=function(T,world,rand){
      }
    }
  }
- return {rose,flower,update(t,h,clock,turn,dip,beat,density,quality=1){
+ return {rose,flower,faces,update(t,h,clock,turn,dip,beat,density,quality=1){
    budget=quality;
    const growth=sm(5.53,8.68,t),bud=sm(7.59,9.76,t),a=sm(9.99,13.54,t),fly=h<0?0:sm(0,2.35,h);
    rose.visible=growth>0&&fly<1;if(!rose.visible)return;
