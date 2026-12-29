@@ -1,6 +1,6 @@
 // Canvas rendering for WebViews with acceleration disabled.
 window.createFallback = function (canvas) {
-  const context = canvas.getContext("2d", {alpha:false});
+  const context = canvas.getContext("2d", {alpha:false,willReadFrequently:true});
   let flowerFace, c=context, W=0,H=0,S=0,R=0,hz=0,sky,water,layer,flowers,night,seed;
   const pi=Math.PI, tau=2*pi, C=Math.cos, N=Math.sin;
   function rand(){ seed=(Math.imul(seed,1664525)+1013904223)>>>0; return seed/4294967296; }
@@ -8,7 +8,7 @@ window.createFallback = function (canvas) {
   function cache(w,h,fn){
     const img=document.createElement("canvas"), prev=c;
     img.width=Math.ceil(w); img.height=Math.ceil(h);
-    c=img.getContext("2d");fn(); c=prev;return img;
+    c=img.getContext("2d",{willReadFrequently:true});fn(); c=prev;return img;
   }
   function paint(g,...colors){colors.forEach((color,i)=>g.addColorStop(i/(colors.length-1),color));return g}
   function line(x,y,u,v,...colors){return paint(c.createLinearGradient(x,y,u,v),...colors)}
@@ -415,11 +415,11 @@ window.createFallback = function (canvas) {
       span=(hz-y)/n,knot=.732*span,
       turn=.174*N(clock*.36)+.7*yaw+.44*(1-open)*N(.99*clock),
       lean=pitch*.55+.058*C(clock*.42),
-      spread=(.32+.68*s(7.38,12.02,t))*(1+out*1.4);
+      spread=(.32+.68*s(8.12,14.98,t))*(1+out*1.4);
     if(!probing&&t>6.7)makeLunar();
     const flowers=bouquet.map(([u,v,z,r,roll,tilt],i)=>{
       const delay=i===0?0:.12+.119*(i%4)+(i>6?.25:0);
-      const bloom=s(7.47+delay,9.95+delay,t)*(.51+.49*s(9.88+delay,13.05+delay,t));
+      const bloom=s(7.47+delay,9.95+delay,t)*(.51+.49*s(9.88+delay,14.52+delay,t));
       const side=u*C(turn)+z*N(turn),deep=z*C(turn)-u*N(turn),
         depth=deep*C(lean)+v*N(lean),size=4.6/(4.6-depth),
         dx=spread*side*size,dy=(v*C(lean)-deep*N(lean))*size*spread;
@@ -604,12 +604,12 @@ window.createFallback = function (canvas) {
     }
   }
   function drop(t,clock){
-    const k=t<0?0:s(1.27,3,t),x=W/2,y=t<0?H*.48+S*.009*N(clock*1.91):H*(.48+.253*(t/3)**2);
+    const k=s(.15,3,t),x=W/2,y=H*(.396+.089*t/3+.248*(t/3)**2);
     const r=Math.min(.087*W,.049*H)*(1-.69*k)*(1+.015*N(clock*2));
     if(!prism)prism=cache(138,138,()=>{});
     const p=prism.getContext("2d");
     p.save();p.translate(138,138);p.scale(-1,-1);p.drawImage(canvas,W*.5-S*.42,Math.max(0,hz-H*.405),S*.84,H*.81,0,0,138,138);p.restore();
-    c.save();c.translate(x,y);c.scale(r,r*(1+.26*k));c.globalAlpha=t<0?1:1-s(2.92,3.01,t);
+    c.save();c.translate(x,y);c.scale(r,r*(1+.26*k));c.globalAlpha=1-s(2.94,3.01,t);
     haze(-.25,.22,1.61,1.38,"#be8fcc",.27);
     c.beginPath();c.arc(0,0,1,0,tau);c.clip();c.drawImage(prism,-1,-1,2,2);
     c.globalAlpha*=.74;
@@ -714,13 +714,13 @@ window.createFallback = function (canvas) {
     c.restore()
   }
   function supernova(t,front){
-    if(t<10||t>15)return;
-    const a=t-10;
+    if(t<10||t>19.45)return;
+    const burst=t>=15.12,a=t-(burst?15.12:10);
     c.save();c.globalCompositeOperation="lighter";seed=2903;
     for(let i=0;i<760;i++){
-      const q=rand()*tau,v=(a-rand()*.95),depth=rand(),k=rand(),j=rand(),l=rand(),m=rand();
+      const q=rand()*tau,v=(a-rand()*(burst?.185:.95)),depth=rand(),k=rand(),j=rand(),l=rand(),m=rand();
       if((m<.1)!==front||v<0)continue;
-      const r=R*(.07+(1-Math.exp(-v*1.6))*(.89+2.64*depth)),
+      const r=R*((burst?.82:.07)+(1-Math.exp(-v*1.6))*(.89+2.64*depth)),
         x=W*.5+C(q)*r,y=H*.39+N(q)*r+R*.068*v*v,alpha=1-s(.1+j,2.8+k,v);
       if(i%7===0)ray(x,y,R*.085*l,"#d8edff",alpha*.86);
       else{
