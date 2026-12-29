@@ -1,5 +1,5 @@
 window.night=function(T,scene,rand){
-const U={tick:{value:0},act:{value:0},secret:{value:-1},tex:{value:null},mirror:{value:null},screen:{value:new T.Vector2(1,1)},power:{value:0}};
+const U={descent:{value:-1},tick:{value:0},act:{value:0},secret:{value:-1},tex:{value:null},mirror:{value:null},screen:{value:new T.Vector2(1,1)},power:{value:0}};
 const loader=new T.TextureLoader();
 const textures=window.ROSE_TEXTURES||{};
 function tex(key){
@@ -12,7 +12,7 @@ tex('aurora');tex('sky');tex('lake');U.angle={value:new T.Vector2()};
 const data=new Uint8Array(256*256*4);for(let i=0;i<data.length;i++)data[i]=Math.floor(rand()*256);
 const noise=new T.DataTexture(data,256,256,T.RGBAFormat);noise.wrapS=noise.wrapT=T.RepeatWrapping;noise.minFilter=noise.magFilter=T.LinearFilter;noise.needsUpdate=true;U.tex.value=noise;
 const nlib=`
- uniform float tick,act,secret,power;
+ uniform float tick,act,secret,power,descent;
  uniform sampler2D tex;
  float noi(vec2 p){return texture2D(tex,p*.00390625).x;}
  float fb(vec2 v){
@@ -48,7 +48,7 @@ let sky=new T.Mesh(new T.SphereGeometry(110,48,30),new T.ShaderMaterial({uniform
  float lon=atan(D.x,-D.z),lat=asin(clamp(y,-1.,1.));
  float scaleX=mix(.702,.43,smoothstep(.54,1.95,screen.x/screen.y));
  float inFrame=.5+lon*scaleX;
- float plate=auroraLoaded*(1.-smoothstep(.43,.5,abs(inFrame-.5)))*(1.-smoothstep(2.,3.9,secret));
+ float plate=auroraLoaded*(1.-smoothstep(.43,.5,abs(inFrame-.5)));
  vec2 focus=vec2(inFrame,.177+lat*1.775);
 
  // The full plate occludes the procedural galaxy on most mobile pixels.
@@ -80,22 +80,33 @@ let sky=new T.Mesh(new T.SphereGeometry(110,48,30),new T.ShaderMaterial({uniform
  c+=vec3(.85,.37,.26)*exp(-abs(y)*85.)*(.084+.4*haze);
  c+=vec3(.21,.058,.13)*(1.-smoothstep(.0,.48,length(vec2(x,y-.1))))*(.37+alt+.1*power);
  c*=1.-.72*smoothstep(-.1,-.7,y);
+ // Blend two longitude charts away from both branch cuts.
+ float aft=smoothstep(.06,.69,D.z)*smoothstep(.08,1.25,secret);
+ float rear=atan(-D.x,D.z);
  vec2 sUV=vec2(.482+lon/6.283,.664+lat*.361);
  vec3 galaxy=texture2D(sky,sUV).rgb;
+ if(aft>0.)galaxy=mix(galaxy,texture2D(sky,vec2(.99+rear/6.283,.68+lat*.417)).rgb,aft);
  float grain=max(0.,dot(galaxy,vec3(.26,.55,.19))-.355);
  vec3 milk=(pow(grain,1.84)*2.5+.05*grain)*vec3(.68,.76,1.)*skyLoaded;
  vec3 aur=curtain(lon,lat,0.,.0)+.57*curtain(lon,lat,.87,1.55);
+ if(aft>0.)aur=mix(aur,1.29*curtain(rear,lat,0.,2.28)+.73*curtain(rear,lat,1.4,.23),aft);
  c=c*vec3(.39,.52,.76)+vec3(.002,.008,.026);
  c+=milk*.74+.97*aur*(1.-smoothstep(1.21,1.55,lat));
  c+=vec3(.25,.15,.18)*exp(-abs(lat)*11.);
- vec2 uv=vec2(.862+lon*.159155,.52+lat*.83);
+ float flight=smoothstep(.3,2.3,secret);
+ vec2 uv=vec2(.862+lon*.159155,.52+lat*(.83+1.48*flight));
  vec4 rock=texture2D(lake,uv);
+ if(aft>0.)rock=mix(rock,texture2D(lake,vec2(.362+rear*.159155,uv.y)),aft);
  float gray=dot(rock.rgb,vec3(.31,.58,.11));
  vec3 hill=mix(vec3(.004,.008,.025),vec3(.34,.397,.57),pow(gray,1.35))+vec3(.02,.015,.045);
  hill+=aur*.071+vec3(.057,.026,.038)*exp(-abs(lat)*7.);
- float mask=rock.a*lakeLoaded*(1.-smoothstep(2.01,3.61,secret)+.68*smoothstep(6.37,8.45,secret));
+ float mask=rock.a*lakeLoaded;
  c=mix(c,hill,mask*smoothstep(-.055,-.010,lat));
  c=mix(c,vec3(.13,.1,.18),.32*exp(-abs(lat)*23.)*mask);
+ float mist=exp(-abs(lat-.014)*13.);
+ float glow=.5+.5*cos(3.*D.x+1.41*D.z-.44);
+ c+=flight*(mist*(.53+glow*.72)*vec3(.34,.118,.22)+aur*.22);
+ c+=flight*vec3(.86,.32,.22)*exp(-abs(lat-.007)*111.)*(.17+.23*glow);
  vec3 alps=texture2D(aurora,focus).rgb;
  alps+=smoothstep(.33,.55,focus.y)*(.44*aur+.13*milk);
  c=mix(c,alps,plate*(1.-smoothstep(.88,.997,focus.y)));
@@ -115,8 +126,8 @@ let s=new T.Points(g,new T.ShaderMaterial({uniforms:U,transparent:true,depthWrit
  void main(){
  float lum=spark.y;float phase=spark.x+tick*(.53+spark.z*1.15);
  vec3 q=position;q.y+=.004*sin(tick*.045);q.x+=.009*sin(tick*.06);
- float sh=(.68+.32*sin(phase))*max(smoothstep(.10,.17,q.y),smoothstep(1.55,2.84,secret)*(1.-smoothstep(6.5,8.5,secret)));glint=step(.978,lum);
- hue=(1.-smoothstep(6.6,9.,secret))*mix(vec3(.56,.66,1.),vec3(1.,.765,.551),spark.z)*sh*(.28+lum*.74);
+ float sh=(.68+.32*sin(phase))*smoothstep(.10,.17,q.y);glint=step(.978,lum);
+ hue=mix(vec3(.56,.66,1.),vec3(1.,.765,.551),spark.z)*sh*(.28+lum*.74);
  gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+q*83.,1.);
  gl_PointSize=clamp((1.48+lum*3.45+glint*sh*19.)*min(screen.y,screen.x*1.65)/850.,1.15,34.);
  }`,fragmentShader:`varying vec3 hue;varying float glint;
@@ -172,7 +183,7 @@ const water=new T.Mesh(new T.PlaneGeometry(400,400,134,134),new T.ShaderMaterial
  float mist=exp(-sq(.9*p.x)-sq(.46*p.y))*.21;
  c+=mix(vec3(.62,.21,.30),vec3(.28,.52,.94),smoothstep(5.,10.,act))*mist*(1.+power+1.35*chop);
  c+=vec3(.45,.29,.32)*max(0.,chop+1.2*rip-.41)*1.2;
- gl_FragColor=vec4(c,1.-smoothstep(1.28,2.48,secret));
+ gl_FragColor=vec4(c,1.-smoothstep(2.56,4.25,descent));
  }`}));
 water.rotation.x=-Math.PI/2;scene.add(water);
 const geo=new T.SphereGeometry(1,64,54),pos=geo.attributes.position;
@@ -217,5 +228,5 @@ const drop=new T.Mesh(geo,new T.ShaderMaterial({uniforms:U,transparent:true,dept
  c+=vec3(.18,.34,.48)*max(0.,-p.y)*.44;
  gl_FragColor=vec4(c,.965);}`}));
 drop.renderOrder=5;scene.add(drop);
-return {U,drop,water,sky};
+return {U,drop,water,sky,stars:s};
 };

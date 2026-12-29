@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-version="orion-3"><head>
+<html lang="zh-CN" data-version="voyage-8"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
 <title>宇宙赠予你的玫瑰 · 星雾花束</title>
@@ -61,18 +61,28 @@ body.hold #press,body.hold #verse h2{opacity:0;transition:opacity .3s}
 [data-mode=canvas] #verse h2::before{display:none}
 @media(orientation:landscape){[data-mode=webgl] #verse h2{top:max(var(--sy),5.7%);font-size:clamp(16px,3.7vh,34px)}[data-mode=webgl] #verse h2::before{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+body.plunge #pulse{visibility:visible;opacity:1;transition:opacity .24s}
+body.plunge #pulse svg{filter:drop-shadow(0 0 10px #62deff)}
+body.plunge #pulse svg path{opacity:0}
+body.plunge #final{opacity:0;transition:opacity .35s}
+#ending{position:absolute;inset:12% 0 auto 0;text-align:center;pointer-events:none;color:#fff1da;opacity:0;font-size:clamp(18px,min(5vw,3.8vh),34px);letter-spacing:.28em;text-indent:.28em;text-shadow:0 1px 2px #001329,0 0 4px #00213a,0 0 9px #001329,0 2px 16px #082643,0 0 22px #8ff2ff}
+[data-state=fall] #ending{animation:still 10s 7.7s ease forwards}
+#final span{font-size:clamp(11px,min(3.3vw,3.4vh),15px);letter-spacing:.11em}
+@media(prefers-reduced-motion:reduce){[data-state=fall] #ending{opacity:1;animation:none}}
 </style></head>
 <body data-state="film">
 <audio id="music" preload="auto" playsinline webkit-playsinline loop src="opening.mp3"></audio>
-<canvas id="scene" aria-label="跃出湖面的星鲸与星云玫瑰，拖动可环顾，长按玫瑰进入花海"></canvas><div id="veil"></div><div id="light"></div>
+<canvas id="scene" aria-label="跃出湖面的星鲸与星云玫瑰，拖动可环顾，长按玫瑰化作遨游的星鲸"></canvas><div id="veil"></div><div id="light"></div>
 <section id="cover"><div id="top"><div class="english">ROSES FOR YOU</div><h1>宇宙赠予你的玫瑰</h1></div></section>
-<div id="verse"><h2>只为你盛开</h2><button id="press"><svg width="19" height="18" viewBox="0 0 20 18" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M10 16C-9 4 5-4 10 4C15-4 29 4 10 16Z"/></svg>长按玫瑰，听见心跳</button></div>
+<div id="verse"><h2>只为你盛开</h2><button id="press"><svg width="19" height="18" viewBox="0 0 20 18" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M10 16C-9 4 5-4 10 4C15-4 29 4 10 16Z"/></svg>长按玫瑰，唤醒星鲸</button></div>
 <div id="pulse"><svg viewBox="0 0 64 64" stroke="#ffe3bb"><circle cx="32" cy="32" r="29" opacity=".32"/><circle id="progress" cx="32" cy="32" r="29" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/><path fill="none" stroke-width="2" d="M16 33h9l4-10 5 18 4-11 3 3h7"/></svg></div>
-<div id="final"><h2>把整片花海，送给你</h2><span>滑动屏幕，360° 环望花海</span></div>
+<div id="ending">一鲸落，万物生</div>
+<div id="final"><h2>陪你游过星河</h2><span>拖动环视 360° · 长按星鲸，见证鲸落</span></div>
 <button class="control" id="back"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v5h5M3.5 8a7 7 0 1 1 .2 5"/></svg><span>重播</span></button>
 <button class="control" id="sound" aria-label="音乐" aria-pressed="true"><i></i><i></i><i></i><i></i><i></i></button>
-<audio id="encore" preload="none" playsinline loop src="encore.mp3"></audio>
-<audio id="heart" preload="auto" playsinline src="pulse.mp3?v=surge4"></audio>
-<audio id="call" preload="auto" playsinline src="call.mp3?v=surge4"></audio>
-<script src="three.min.js" defer></script><script src="night.js?v=surge4" defer></script><script src="bloom.js?v=surge4" defer></script><script src="dust.js?v=surge4" defer></script><script src="meadow.js?v=surge4" defer></script><script src="whale.js?v=surge4" defer></script><script src="valley.js?v=surge4" defer></script><script src="cinema.js?v=surge4" defer></script><script src="fallback.js?v=surge4" defer></script><script src="app.js?v=surge4" defer></script>
+<audio id="heart" preload="auto" playsinline src="pulse.mp3?v=voyage8"></audio>
+<audio id="roam" preload="auto" playsinline src="roam.mp3?v=voyage8"></audio>
+<audio id="farewell" preload="auto" playsinline src="farewell.mp3?v=voyage8"></audio>
+<audio id="call" preload="auto" playsinline src="call.mp3?v=voyage8"></audio>
+<script src="three.min.js" defer></script><script src="night.js?v=voyage8" defer></script><script src="bloom.js?v=voyage8" defer></script><script src="dust.js?v=voyage8" defer></script><script src="meadow.js?v=voyage8" defer></script><script src="whale.js?v=voyage8" defer></script><script src="reef.js?v=voyage8" defer></script><script src="ocean.js?v=voyage8" defer></script><script src="cinema.js?v=voyage8" defer></script><script src="fallback.js?v=voyage8" defer></script><script src="app.js?v=voyage8" defer></script>
 </body></html>

@@ -118,8 +118,8 @@ window.makeRose=function(T,world,rand){
      vec2 refUV=vec2(.467,.613)+.29*vec2(q.x,-q.z);
      vec4 dye=texture2D(paletteMap,clamp(refUV,.015,.985));
      float pink=smoothstep(.82+variant*1.40,4.67+variant*1.32,layer+.35*sin(id+q.z*3.));
-     vec3 ice=mix(vec3(.13,.38,.89),vec3(.57,.82,1.),.43*current+.35*ed+.22*f);
-     vec3 blush=mix(vec3(.96,.215,.49),vec3(1.,.786,.90),.64*ed+.27*current);
+     vec3 ice=mix(vec3(.118,.36,.85),vec3(.57,.82,1.),.43*current+.35*ed+.22*f);
+     vec3 blush=mix(vec3(1.,.19,.415),vec3(1.,.786,.90),.64*ed+.27*current);
      hue=mix(ice,blush,pink);
      hue=mix(hue,dye.rgb*(.75+.42*v),.35*dye.a*sampleReady);
      hue=mix(hue,vec3(.88,.89,1.),.19*pow(f,3.));
@@ -138,7 +138,7 @@ window.makeRose=function(T,world,rand){
        flash=0.;
      #endif
      float blastAngle=id+6.*r;
-     q+=vec3(sin(blastAngle)*2.96,3.15+2.4*sin(r*6.),-2.+cos(blastAngle)*3.)*dissolve*dissolve;
+     q+=vec3(sin(blastAngle)*.52,.54+.36*sin(r*6.),cos(blastAngle)*.59)*dissolve*dissolve;
      #if FOG == 0
       intensity*=1.24*(1.+.68*pulse)*(1.+.25*rim)*(.57+.49*loose);
      #endif
@@ -164,8 +164,24 @@ window.makeRose=function(T,world,rand){
        float reveal=smoothstep(.045+r*.21,.52+.47*r,bloom);
        intensity*=reveal;flash*=reveal;
      }
-     q.y+=dissolve*4.1;
-     q.x+=1.86*dissolve*sin(6.28*f);
+     if(beam>1.5){
+       float wave=sin(time*1.38-4.4*q.y+2.9*q.x);
+       q.x+=.087*wave*max(0.,1.-q.y);q.z+=.074*sin(time+5.*q.y)*max(0.,1.-q.y);
+       hue=mix(vec3(.95,.26,.46),vec3(1.,.79,.49),smoothstep(-1.,1.,wave));
+       if(beam>3.)hue=vec3(1.,.83,.56);
+       intensity*=beam>3.?1.65:.63;
+     }
+     if(beam>4.){
+       float s=sin(1.22*time+4.*q.x+.68*q.y);
+       q.x+=.027*s;q.z+=.019*s;
+       hue=mix(vec3(.34,.71,1.),vec3(1.,.67,.28),smoothstep(4.7,6.25,beam));
+       intensity=.25+.21*tw;
+       radius=1.9;
+       if(beam>4.9){intensity=.43+.31*tw;radius=2.7+1.85*f;}
+       if(beam>6.1){flash=1.;radius=6.5;intensity=.9;}
+     }
+     q.y+=dissolve*1.15;
+     q.x+=.48*dissolve*sin(6.28*f);
    #endif
    vec4 pv=modelViewMatrix*vec4(q,1.);
    gl_Position=projectionMatrix*pv;
@@ -235,19 +251,19 @@ window.makeRose=function(T,world,rand){
  // opening and a slightly different dye. The petals share GPU attributes.
  const up=new V(0,1,0),faces=[
  // x, y, z, size, normal.x/y/z, delay, blush, bloom
- [ .02,3.11,.77,.442,-.095,.41,1,0,.15,1],
- [-.568,3.843,.104,.374,-.28,.62,.85,.10,-.98,1],
- [ .49,3.92,.051,.349,.26,.61,.81,.45,.71,.92],
- [ 1.16,3.12,.22,.354,.52,.32,.87,.29,-.86,1],
- [ .648,2.40,.545,.327,.37,.09,1,.54,.98,.87],
- [-.43,2.29,.51,.335,-.18,.02,1,.19,-.41,.91],
- [-1.09,3.02,.30,.337,-.59,.33,.88,.70,.69,1],
- [-1.212,3.64,-.46,.281,-.65,.52,.65,1.10,.57,.70],
- [-.08,4.19,-.53,.298,.06,.86,.55,.83,-.70,.80],
- [ 1.17,3.63,-.43,.281,.51,.69,.67,1.17,-.39,.74],
- [ 1.32,2.51,.00,.248,.78,.05,.64,.91,.53,.83],
- [ .12,2.13,-.24,.232,.08,.05,.96,1.04,-.88,.81],
- [-1.15,2.30,-.06,.254,-.74,.03,.79,1.33,-.55,.85]
+ [ .00,3.19,1.035,.508,-.085,.31,1,0,-.28,1],
+ [-.75,3.958,.22,.371,-.29,.61,.87,.10,-1.02,1],
+ [ .53,4.087,.161,.357,.24,.55,.93,.45,.46,.98],
+ [ 1.149,3.255,.327,.366,.58,.27,.86,.29,-.94,1],
+ [ .678,2.391,.66,.333,.34,-.045,1,.54,.64,.94],
+ [-.508,2.238,.545,.308,-.24,-.028,1,.19,-.62,.98],
+ [-1.104,2.97,.374,.329,-.62,.18,.87,.70,.64,.97],
+ [-1.393,3.642,-.39,.258,-.69,.43,.68,1.10,.08,.78],
+ [-.206,4.525,-.43,.267,.03,.78,.68,.83,-.48,.86],
+ [ 1.265,3.891,-.429,.245,.58,.62,.67,1.17,-.76,.8],
+ [ 1.412,2.652,-.11,.238,.79,.05,.62,.91,.18,.89],
+ [ .118,2.025,-.23,.215,.06,-.07,.97,1.04,-.69,.84],
+ [-1.269,2.418,-.08,.24,-.67,.05,.77,1.33,-.89,.86]
  ];
  // Share the same petal vertices at lower mesh density on slow devices.
  const lightVeil=new T.BufferGeometry(),coarse=[];
@@ -327,8 +343,42 @@ window.makeRose=function(T,world,rand){
    leaf(start,end.clone().sub(start),.164+.114*rand(),.14+.128*q,side*(.27+rand()*.9));
  }
  // Curved silk loops, folded, fork-cut streamers and the silver knot.
+ const ribbonMaterial=new T.ShaderMaterial({side:T.DoubleSide,uniforms:uni,transparent:true,depthWrite:false,forceSinglePass:true,
+   vertexShader:`uniform float time,bloom,fly; varying vec2 silkUV;
+   void main(){
+     vec3 p=position;silkUV=uv;
+     p.x+=.087*sin(time*1.38-4.4*p.y+2.9*p.x)*max(0.,1.-p.y);
+     p.z+=.074*sin(time+5.*p.y)*max(0.,1.-p.y);
+     p.y*=.64+.36*bloom;
+     gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+   }`,
+   fragmentShader:`uniform float time,bloom,fly;varying vec2 silkUV;
+   void main(){
+     float u=silkUV.x,v=silkUV.y;
+     float fold=.5+.5*sin(u*13.-v*.97-.32*sin(time));
+     float sheen=pow(.5+.5*cos(12.*u+3.*v+cos(.77*time)),6.);
+     float trim=smoothstep(.87,1.,abs(v))+.36*exp(-abs(.71-abs(v))*49.);
+     vec3 fabric=mix(vec3(.15,.026,.15),vec3(.82,.197,.421),fold);
+     fabric+=vec3(.69,.37,.42)*sheen+vec3(.89,.64,.35)*trim;
+     gl_FragColor=vec4(fabric,.86*smoothstep(.68,.98,bloom)*(1.-smoothstep(.0,.65,fly)));
+   }`});
  function silk(path,width,n,tail){
    const c=new T.CatmullRomCurve3(path.map(q=>new V(...q)));
+   // Satin, with a folded transverse profile between the two bright selvedges.
+   const data=[],st=[],idx=[];
+   for(let j=0;j<=64;j++)for(let k=0;k<=8;k++){
+     const v=k/4-1,u=j/64*(tail?.923+.077*Math.abs(v):1);
+     const p=c.getPoint(u),t=c.getTangent(u);
+     const side=new V(-t.y,t.x,0).normalize().applyAxisAngle(t,(tail?.87:1.2)*sin(6.28*u+.4));
+     p.addScaledVector(side,v*width*(.55+.48*sin(u*2.35)));
+     data.push(p.x,p.y,p.z+.018*cos(v*4.)-.019);st.push(u,v);
+     if(j<64&&k<8){const a=j*9+k;idx.push(a,a+9,a+1,a+1,a+9,a+10)}
+   }
+   const geom=new T.BufferGeometry();
+   geom.setAttribute('position',new T.Float32BufferAttribute(data,3));
+   geom.setAttribute('uv',new T.Float32BufferAttribute(st,2));geom.setIndex(idx);
+   const satin=new T.Mesh(geom,ribbonMaterial);
+   satin.frustumCulled=false;satin.renderOrder=3;foliage.add(satin);
    for(let j=0;j<n;j++){
      let u=rand(),r=rand(),v=(r<.19?1:rand())*(rand()<.5?-1:1);
      if(tail)u*=.923+.077*Math.abs(v);
@@ -340,12 +390,45 @@ window.makeRose=function(T,world,rand){
    }
  }
  for(const s of [-1,1]){
-   silk([[0,1.08,.44],[.34*s,1.24+s*.043,.53],[.745*s,1.24+s*.063,.36],[.598*s,.973,.36],[.30*s,1.018,.54],[0,1.08,.45]],.078,3800,false);
-   silk([[0,1.06,.41],[.24*s,.875,.6],[.32*s,.57+s*.084,.49],[.65*s,.34+s*.091,.47],[.71*s,.144+s*.046,.54]],.104,3050,true);
+   silk([[0,1.08,.44],[.34*s,1.24+s*.043,.53],[.858*s,1.275+s*.063,.56],[.695*s,.936,.59],[.30*s,1.018,.54],[0,1.08,.45]],.114,3500,false);
+   silk([[0,1.06,.41],[.24*s,.875,.6],[.32*s,.57+s*.084,.49],[.70*s,.38+s*.102,.47],[.87*s,.188+s*.068,.54]],.133,2900,true);
  }
  for(let i=0;i<1000;i++){
    let a=rand()*TAU,h=rand()-.5;
    light(new V(.125*cos(a)*(1.+h*h),1.066+.215*h,.49+.108*sin(a)),2.35+.5*sin(a*6.))
+ }
+ // Fine branching sprays between the roses. Each tiny bloom is five
+ // curved clusters of light around a warm seed at the end of a stem.
+ const sprigs=[
+   [-1.93,3.22,.26],[-1.72,4.08,-.19],[-1.12,4.68,-.18],
+   [-.51,4.94,-.45],[.52,4.74,-.33],[1.50,4.387,-.26],
+   [1.88,3.57,.10],[1.94,2.78,.29],[1.43,2.03,.48],
+   [-1.63,2.15,.36],[-.89,1.89,.68],[.96,1.92,.79],
+   [-.82,3.51,1.054],[.72,3.65,1.08],[.128,2.43,1.14]
+ ];
+ for(const [x,y,z] of sprigs){
+   const tip=new V(x,y,z),base=knot.clone().lerp(tip,.69);
+   function line(a,b,n){
+     for(let i=0;i<n;i++){
+       let p=a.clone().lerp(b,rand());p.z+=.008*rand();light(p,4.31)
+     }
+   }
+   line(base,tip,215);
+   for(let k=0;k<8;k++){
+     const height=.34+.61*rand(),branch=base.clone().lerp(tip,height);
+     const bud=branch.clone().add(new V((rand()-.5)*.38,.04+rand()*.19,(rand()-.5)*.28));
+     line(branch,bud,54);
+     const a=k*2.4,r=.022+.035*rand();
+     for(let i=0;i<5;i++){
+       const ang=a+i*TAU/5;
+       for(let j=0;j<7;j++){
+         const p=bud.clone(),d=(.31+.69*rand())*r,phi=ang+.69*(rand()-.5);
+         p.x+=d*cos(phi);p.y+=d*.86*sin(phi);p.z+=d*.4;
+         light(p,5.1+.85*rand())
+       }
+     }
+     light(bud,k===0||rand()<.08?6.34:6.);
+   }
  }
  foliage.add(makeDust(fol,fol,fv,true));
  const stemStart=new V(),startPose=new T.Quaternion();
@@ -364,7 +447,7 @@ window.makeRose=function(T,world,rand){
  }
  return {rose,flower,faces,update(t,h,clock,turn,dip,beat,density,quality=1){
    budget=quality;
-   const growth=sm(10.04,11.81,t),bud=sm(10.47,12.26,t),a=sm(11.22,14.18,t),fly=h<0?0:sm(0,2.35,h);
+   const growth=sm(10.04,11.81,t),bud=sm(10.47,12.26,t),a=sm(11.22,14.18,t),fly=h<0?0:sm(.16,1.61,h);
    rose.visible=growth>0&&fly<1;if(!rose.visible)return;
    const phase=sm(11.35,14.74,t),fan=sm(11.14,14.46,t);
    rose.rotation.y=-.83*(1-fan)+turn*.74+.257*sin((clock-14)*.5)*phase;

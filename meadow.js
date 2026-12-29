@@ -1,12 +1,12 @@
-/* Spatial swarm and petal drift. The rose valley is a separate scenic backdrop. */
+/* Winged escort for the opening breach only. */
 window.createMeadow = function createMeadow(scene) {
   const T = THREE, {cos:C,sin:S,PI,max,min,pow,sqrt,abs}=Math, TAU=2*PI;
   let seed=3459;
   function rand() {seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
   const mix=(a,b,t)=>a+(b-a)*t;
   function smooth(a,b,x){let p=max(0,min(1,(x-a)/(b-a)));return p*p*(3-2*p)}
-  const garden=new T.Group(), flock=new T.Group(), root=new T.Group();
-  root.name='Rose valley';root.add(garden,flock);scene.add(root);root.visible=false;
+  const flock=new T.Group(), root=new T.Group();
+  root.name='Butterflies';root.add(flock);scene.add(root);root.visible=false;
   const uniforms={timeM:{value:0},arrival:{value:0}};
   function geometry(v,attrs,indices,instances={}) {
     const g=Object.keys(instances).length?new T.InstancedBufferGeometry():new T.BufferGeometry();
@@ -100,107 +100,6 @@ window.createMeadow = function createMeadow(scene) {
     drift.push([k,side,depth,rand(),i?(i<=12?(.13+rand()*.08):.12+rand()*.13):.32,
       i<=12?d*(rand()-.5)*.52:S(k)*d, i===0?2.14:i<=12?2.25+rand()*.30*d:1.67+rand()**1.42*5.5,i<=12?-52-d:C(k)*d-52]);
   }
-  // Place the settled flock in two staggered rings around the final camera.
-  // Only the lead group stays by the lake. Rotating away reveals fresh pairs.
-  for(let i=7;i<N;i++) {
-    const a=i*2.3999632,d=(i%5===0?3.9:7.9)+rand()*9;
-    drift[i][5]=S(a)*d;
-    drift[i][6]=2.11+d*(-.23+rand()*.51);
-    drift[i][7]=-52-C(a)*d;
-  }
-  function fly(t,camera) {
-    const data=wingGeo.attributes.insect.array, movement=wingGeo.attributes.flight.array;
-    const cam=camera.position, enter=smooth(6.9,10.55,t), align=smooth(.13,2.8,t), burst=smooth(0,.75,t);
-    for(let i=0;i<N;i++){
-      const [k,f,d,p,span,x,y,z]=drift[i], j=i*4, h=t*(.57+.73*p)+k;
-      const start=max(0,t-p*.96), open=smooth(0,.48,start);
-      const r=(.24+1.53*f)*(1+.44*burst), a=k+min(start,3.4)*(.21+p*.47);
-      const l=1.15+.62*S(f*TAU), leg=S(h*2.03);
-      const dd=d+1.6*S(h*.58)*min(1,i);
-      let dx=dd*((i?.41:.095)*S(a+.34*S(h*.37))*(i?(.24+f):1)+.055*S(t*1.33+k));
-      let dy=dd*((i?.28:.06)*C(a+.55*S(h*.47))*(.48+f*.56)+.056*S(t*1.4+k*.3));
-      let dz=cam.z-dd;
-      const dive= i%9===1 ? smooth(2.65+2.4*f,4.6+2.4*f,t):0;
-      dx+=.86*S(k)*d*dive;dy+=.34*C(k)*d*dive;dz+=dd*dive*.78;
-      const tx=mix(S(a)*r*open,cam.x+dx,align);
-      const ty=mix(3+C(a)*r*open,cam.y+dy,align);
-      const tz=mix((p-.48)*1.13+(f-.5)*2.8*open,dz,align);
-      data[j]=mix(tx,x+(.54+.24*p)*S(h*.53)+.15*C(t*2+k),enter);
-      data[j+1]=mix(ty,y+.33*S(h)+.11*C(t*2.32+k),enter);
-      data[j+2]=mix(tz,z+.42*C(h*.8),enter);
-      if(i===0){
-        // Let the lead butterfly bank into the slow camera drift, but stay in the garden as the viewer turns.
-        const v=camera.matrixWorld.elements, bank=-(v[8]||0)*(1-smooth(.23,.52,abs(v[8]||0)));
-        const d=max(2.6,min(3.5,cam.z-data[j+2]));
-        data[j]=mix(data[j],d*bank+.18*C(t*.95)+.07*S(t*2.4),enter);
-        data[j+1]+=.29*enter;
-      }
-      const distance=Math.hypot(cam.x-data[j],cam.y-data[j+1],cam.z-data[j+2]);
-      data[j+3]=span*open*mix(1.08,.52+.18*p,enter)*(i===0?mix(1.37,.73,enter):1)*smooth(.53,1.88,distance);
-      movement[j]=t*(14+10*p)+k*1.74+.7*S(t*3.1+k);
-      movement[j+1]=.18+.43*S(h+.5)+.22*leg;
-      movement[j+2]=mix(-S(a)*.82,.52*S(h*.86)+.3*C(k*2),align)+.13*C(t*l*2.6);
-      movement[j+3]=.58*S(h*.52)+.29*S(k*16);
-    }
-    wingGeo.attributes.insect.needsUpdate=wingGeo.attributes.flight.needsUpdate=true;
-  }
-
-
-  const dew=[],stars=[];
-  for(let i=0;i<1570;i++){
-    const d=2.2+rand()*20.,a=i*2.3999632;
-    dew.push(S(a)*d,2.11+(rand()-.65)*d*.78,-52-C(a)*d);
-    stars.push(rand()*TAU,rand(),rand())
-  }
-  const fireflies=new T.Points(geometry(dew,{phase:[3,stars]}),
-    new T.ShaderMaterial({uniforms,...glow,
-      vertexShader:'uniform float timeM,arrival; attribute vec3 phase; varying vec2 shimmer; void main(){vec3 p=position;float a=timeM*(.34+phase.y)+phase.x;'+
-        'p+=vec3(.29*cos(a),.21*sin(a*2.)-6.*(1.-arrival),.14*sin(a));vec4 mv=viewMatrix*vec4(p,1.);'+
-        'shimmer=vec2(arrival*(pow(.5+.5*sin(a*3.1),2.)*.91+.08),phase.z);gl_PointSize=clamp((29.+phase.y*156.)/max(1.,-mv.z),3.,64.);gl_Position=projectionMatrix*mv;}',
-      fragmentShader:'varying vec2 shimmer;void main(){vec2 u=gl_PointCoord*2.-1.;float d=dot(u,u);float f=.34*exp(-4.*d)+1.17*exp(-66.*d)+.45*max(0.,1.-d)*exp(-77.*abs(u.x*u.y));'+
-        'gl_FragColor=vec4(1.,.52+.35*shimmer.y,.32+.24*shimmer.y,shimmer.x*f);}'}));
-  fireflies.frustumCulled=false;fireflies.renderOrder=7;garden.add(fireflies);
-  // Lingering gold scales around each flying pair of wings.
-  const motes=[];
-  for(let i=0;i<35;i++)motes.push(rand(),rand(),rand());
-  const goldGeo=geometry(motes,{},null,{insect:[4,flaps]});
-  goldGeo.setAttribute('insect',wingGeo.attributes.insect);
-  const scales=new T.Points(goldGeo,new T.ShaderMaterial({uniforms,...glow,
-    vertexShader:'uniform float timeM;attribute vec4 insect; varying float a;void main(){'+
-      'vec4 p=viewMatrix*vec4(insect.xyz,1.);float t=fract(position.x+timeM*.9+insect.x*.07);'+
-      'float s=position.y*6.283;float w=position.z*1.48;'+
-      'p.xy+=insect.w*vec2((.96+t*w)*cos(s),w*.53*sin(s)-t*t*1.2);p.z+=position.y*.2;'+
-      'a=smoothstep(7.,9.,timeM)*sin(t*3.14159)*.91*step(.08,insect.w);'+
-      'gl_PointSize=clamp((1.4+position.z*10.)*4./max(1.,-p.z),1.,23.);gl_Position=projectionMatrix*p;}',
-    fragmentShader:'varying float a;void main(){vec2 p=gl_PointCoord*2.-1.;float d=dot(p,p);gl_FragColor=vec4(1.,.725,.45,(.33*exp(-3.*d)+1.12*exp(-31.*d))*a);}'}));
-  scales.frustumCulled=false;scales.renderOrder=10;garden.add(scales);
-  // Fallen petals are curved individually and tumble through depth as the swarm slows.
-  const flakes=[],angles=[],flowerIndex=[],leafUv=[],verts=[];
-  for(let j=0;j<=7;j++)for(let i=0;i<=8;i++){
-    let u=i/4-1,v=j/7;
-    if(j<7&&i<8)rect(flowerIndex,verts.length/3,9);
-    verts.push(u*(.23+.72*S(v*2.07)),1.85*(v-.5)-.39*u*u*v,.45*u*u+.22*S(5.*v));
-    leafUv.push(u,v)
-  }
-  for(let i=0;i<263;i++){flakes.push((i*.381966)%1,rand(),rand(),rand());angles.push(rand(),rand(),rand())}
-  mesh(garden,geometry(verts,{uv:[2,leafUv]},flowerIndex,{flake:[4,flakes],spin:[3,angles]}),
-    `uniform float timeM,arrival;attribute vec4 flake;attribute vec3 spin;varying vec3 v;
-    void main(){float t=timeM;float a=spin.x*6.28+t*(.34+spin.z);
-     float s=fract(flake.y+t*(.057+.041*spin.x));
-     float d=2.24+12.*flake.z;
-     float az=flake.x*6.283185+.051*t+.048*sin(a);
-     vec3 drift=vec3(sin(az)*d+sin(a)*.41,2.2+(.57-s)*d*1.3,-52.-cos(az)*d);
-     vec3 p=position*(.033+spin.y*.083);
-     p.xz=mat2(cos(a),-sin(a),sin(a),cos(a))*p.xz;
-     float f=a*1.58+flake.w*5.;
-     p.xy=mat2(cos(f),-sin(f),sin(f),cos(f))*p.xy;
-     gl_Position=projectionMatrix*viewMatrix*vec4(p+drift,1.);
-     v=vec3(uv,arrival*smoothstep(0.,.17,s)*(1.-smoothstep(.81,1.,s)));}`,
-    `varying vec3 v;void main(){float e=pow(abs(v.x),4.);
-     vec3 c=mix(vec3(.25,.014,.058),vec3(.98,.25,.34),v.y*.64+e*.5);
-     gl_FragColor=vec4(c,v.z*.74);}`,{transparent:true,depthWrite:false},9);
-  // A few close wings lead the spray. Bank the distant group behind the
-  // whale and carry their gold motes forward into the falling stars.
   const here=new T.Vector3();
   function escort(t,clock,camera) {
     const data=wingGeo.attributes.insect.array, movement=wingGeo.attributes.flight.array;
@@ -237,16 +136,42 @@ window.createMeadow = function createMeadow(scene) {
     }
     wingGeo.attributes.insect.needsUpdate=wingGeo.attributes.flight.needsUpdate=true;
   }
-  return function update(t,clock,camera,opening) {
+  // Keep the centre clear as the wings cross the near and far sides.
+  function visit(h,time,clock,camera,quiet){
+    const d=wingGeo.attributes.insect,f=wingGeo.attributes.flight;
+    const escape=smooth(.0,.96,h), t=clock*(quiet?.32:1);
+    const count=10, portrait=camera.aspect<.88;
+    const lens=Math.tan(camera.fov*PI/360),view=lens*camera.position.length();
+    const frame=portrait?min(2.14,view*camera.aspect):min(3.58,view*camera.aspect);
+    for(let i=0;i<count;i++){
+      const side=i%2?1:-1,[k,r,a,p]=drift[i],j=i*4;
+      const n=t*(.52+.31*r)+k,theta=n+.34*S(n*1.8+p);
+      const lift=S(theta),edge=1-.45*max(lift,0)**3;
+      const z=.85*C(theta)+.7*S(t*.55+k*.4)+.22;
+      const route=(.748+.116*S(n*.42+k)+.051*C(n*3.5))*edge;
+      let x=side*(frame*route+.104*S(3*n));
+      let y=2.94+lift*(1.84+.47*p)+.136*C(3.07*n);
+      if(i<2){ x=side*(1.36+.46*S(n+.79)+.17*C(n*2.7));y=1.73+.54*S(1.74*n)+.24*S(n*2.5); }
+      if(i===2||i===3){x=(i===2?1.31:1.06)*S(.76*t+3.81*i);y=4.86+.28*S(n*2.1)+.21*S(.72*t+i);}
+      const enter=smooth(14.09+p*1.32,15.43+1.65*p,time);
+      x+=side*(escape*2.51+.66*(1-enter)); y+=escape*(1.91+.67*r);
+      const width=i<2?.216:i<4?.181:.097+.076*r;
+      d.setXYZW(i,x,y,z,enter*(1-escape)*width*(1+.08*C(n)));
+      f.setXYZW(i,k+clock*(quiet?5+r:12+5*r)+.81*S(4*n),.23+.35*S(n*1.71),.52*side*C(theta)+.21*S(2.3*n),.16+.51*S(n*.87+2*p))
+    }
+    d.needsUpdate=f.needsUpdate=true;
+    wingGeo.instanceCount=haloGeo.instanceCount=count;
+  }
+  return function update(t,clock,camera,opening,quiet=false) {
+    if(opening>=14.08&&t<.96){
+      root.visible=true;uniforms.timeM.value=clock;
+      visit(t,opening,clock,camera,quiet);return;
+    }
     if(t<0&&((opening>5.45&&opening<12.47)||opening<.001)){
-      root.visible=true;garden.visible=false;
+      root.visible=true;
+      wingGeo.instanceCount=haloGeo.instanceCount=23;
       uniforms.timeM.value=clock;escort(opening,clock,camera);return;
     }
-    root.visible=t>=0;
-    if(!root.visible)return;
-    garden.visible=t>6.67;
-    uniforms.timeM.value=t;
-    uniforms.arrival.value=smooth(6.67,9.32,t);
-    fly(t,camera);
+    root.visible=false;
   };
 };
