@@ -37,13 +37,16 @@ window.dust=function(T,scene,U,rand){
   bright=sm(3.06,4.54,t)*fade*(1.-sm(.73,.99,s)*.96)*(.77-.58*open);sz=.66+.36*p;
   bright*=1.-.34*sm(.35,.55,s)*(1.-sm(.83,.93,s));
  }else if(j<.472){ // pressure release, warm sparks and droplets
-  float dh=h<0.?t-10.5:h-.38;
-  float prog=max(0.,dh-.52*q);float drive=1.-exp(-1.64*prog);
+  // A first spray follows the bud, then a second halo at full bloom.
+  float accent=step(.315,j);
+  float dh=h<0.?t-mix(10.5,15.11,accent):h-.38;
+  float prog=max(0.,dh-(h<0.?mix(.52,.158,accent):.52)*q);float drive=1.-exp(-1.64*prog);
   float speed=(1.+8.*y*y)*drive;
   float height=v*speed+1.62*prog-.74*prog*prog;
   float r=sqrt(1.-v*v)*speed;
+  if(h<0.){r+=accent*(1.24+.32*p);height*=mix(1.,.65,accent);}
   w=vec3(r*cos(a),max(.05,3.16+height),r*sin(a));
-  bright=(1.-sm(1.14,4.28,prog))*sm(0.,.088,prog)*1.08;sz=1.21+.65*q;
+  bright=(1.-sm(.59,3.47,prog))*sm(0.,.085,prog)*1.08;sz=1.21+.65*q;
   if(t<9.58){
    float age=max(.0,t-3.-.43*q);
    r=age*(.51+3.15*p);w=vec3(r*cos(a),age*(1.+y*5.-4.44*age),r*sin(a));

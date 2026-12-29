@@ -229,14 +229,25 @@ window.makeRose=function(T,world,rand){
  [ .12,2.13,-.24,.232,.08,.05,.96,1.04,-.88,.81],
  [-1.15,2.30,-.06,.254,-.74,.03,.79,1.33,-.55,.85]
  ];
+ // Share the same petal vertices at lower mesh density on slow devices.
+ const lightVeil=new T.BufferGeometry(),coarse=[];
+ for(const name of Object.keys(veil.attributes))lightVeil.setAttribute(name,veil.attributes[name]);
+ for(let base=0;base<veil.attributes.position.count;base+=22*13){
+  for(let row=0;row<12;row+=3)for(let col=0;col<21;col+=3){
+   const i=base+row*22+col;
+   coarse.push(i,i+3,i+66,i+3,i+69,i+66);
+  }
+ }
+ lightVeil.setIndex(coarse);
+ let budget=1;
  const bunch=faces.map((_,i)=>i?flower.clone():flower);
  function thin(g,fraction){
    const sub=new T.BufferGeometry();
    for(const key in g.attributes)sub.setAttribute(key,g.attributes[key]);
    const n=g.getAttribute('position').count,m=Math.floor(n*fraction),ids=new Uint32Array(m);
-   // Interleave four spatially uniform subsets. The lake can draw only one.
+   // Interleave balanced subsets so every density retains the full petal silhouette.
    let k=0;
-   for(let pass=0;pass<4;pass++)for(let i=pass;i<m;i+=4)ids[k++]=Math.floor((i+rand())*n/m);
+   for(let pass=0;pass<64;pass++)for(let i=pass;i<m;i+=64)ids[k++]=Math.floor((i+rand())*n/m);
    sub.setIndex(new T.BufferAttribute(ids,1));return sub
  }
  const flowers=faces.map(([x,y,z,s,nx,ny,nz,delay,dye,op],i)=>{
@@ -323,12 +334,14 @@ window.makeRose=function(T,world,rand){
    for(const p of group.children)if(p.isPoints){
      p.onBeforeRender=(renderer,scene,camera)=>{
        const lake=camera.position.y<0;
-       p.geometry.setDrawRange(0,lake?Math.ceil(p.geometry.index.count*.25):Infinity);
-       local.diamScale.value=full*(lake?1.96:1);
+       const fraction=lake?Math.max(.015625,budget*.25):budget;
+       p.geometry.setDrawRange(0,Math.ceil(p.geometry.index.count*fraction));
+       local.diamScale.value=full/Math.sqrt(fraction);
      }
    }
  }
- return {rose,flower,update(t,h,clock,turn,dip,beat,density){
+ return {rose,flower,update(t,h,clock,turn,dip,beat,density,quality=1){
+   budget=quality;
    const growth=sm(5.53,8.68,t),bud=sm(7.59,9.76,t),a=sm(9.99,13.54,t),fly=h<0?0:sm(0,2.35,h);
    rose.visible=growth>0&&fly<1;if(!rose.visible)return;
    const phase=sm(10.35,14.74,t),fan=sm(10.41,13.22,t);
@@ -343,7 +356,8 @@ window.makeRose=function(T,world,rand){
      const {group,pose,center,s,delay,local,op}=flowers[i];
      const reach=i?sm(10.33+delay,12.82+delay,t):fan;
      const scale=i?sm(10.54+delay,13.22+delay,t):bud;
-     group.visible=scale>.006;if(!group.visible)continue;
+     group.visible=scale>(budget<.5?.12:.006);if(!group.visible)continue;
+     group.children[2].geometry=budget<.6?lightVeil:veil;
      local.bloom.value=i?op*sm(10.84+delay,13.92+delay,t):.252*bud+.748*a;
      local.budSize.value=scale;
      stemStart.set(0,(i?2.72:2.76)*growth,i?-.083:0);
