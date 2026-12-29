@@ -11,7 +11,7 @@ window.makeRose=function(T,world,rand){
  [5,.586,.532,1.21,1.01,.078],[4,.391,.415,1.263,1.12,.035],
  [3,.235,.28,1.285,1.36,.022],[3,.135,.143,1.314,1.52,.009],
  [2,.062,.075,1.306,1.9,.005]];
- // Geometry serves only to distribute motes along the spiral.
+ // Share one continuous spiral between the depth shells and the stardust.
  const pts=[],buds=[],gen=[],fol=[],fv=[],cloud=[],tiny=[],gale=[],gas=[],embers=[],flow=[],tri=[];
  rings.forEach(([count,rad,belly,rim,width,curl],layer)=>{
    let offset=layer*2.82-.49;
@@ -19,6 +19,8 @@ window.makeRose=function(T,world,rand){
     let theta=offset+TAU*n/count+(rand()-.5)*.14,seed=rand()*6.28,amp=1+rand()*.075,
     kink=rand()*.5-.25, asym=rand()*.13-.05,rel=rad/1.57;
     function shape(u,v,open){
+     const tip=sm(.78,1,Math.abs(u))*sm(.75,1,v);
+     u*=1-.043*tip;v*=1-.042*tip;
      const U=Math.abs(u),h=v*(1-U*U*U*U*.098),
      wave=sin(4.7*u+seed)*.025+sin(10*u+2*seed)*.013+sin(22*u+seed)*.004,
      spread=pow(h,.56)*(1.42-.42*h),roll=sm(.65,1,v),
@@ -48,7 +50,7 @@ window.makeRose=function(T,world,rand){
       else if(mode<.156){u=(u>0?1:-1)*(.986+.014*rand());beam=.48}
       else if(mode<.247){u=Math.floor(rand()*13)/6-1+.064*sin(4*v+seed)+.012*rand();beam=.21}
       let A=shape(u,v,1),B=shape(u,v,0),f=rand(),m=rand(),s=rand();
-      let scatter=(.005+pow(s,3)*.113+.054*(mode>.9))*(1.-.93*beam)*(.32+.68*rel);
+      let scatter=(.003+pow(s,3)*.071+.033*(mode>.9))*(1.-.93*beam)*(.32+.68*rel);
       for(let d=0;d<3;d++){let off=(rand()+rand()+rand()-1.5)*scatter;pts.push(A[d]+off);buds.push(B[d]+off*.65)}
       gen.push(layer+seed*.104,v,beam,f,s,m);
       if((i%3===0&&mode>.2)||i%9===0){
@@ -104,11 +106,11 @@ window.makeRose=function(T,world,rand){
      vec3 swirl=vec3(turbulence.y-turbulence.z,turbulence.z-turbulence.x,turbulence.x-turbulence.y);
      vec3 randDir=vec3(cos(phase+g),sin(phase*1.76+r),sin(phase*1.7+f));
      float size=.006+.032*loose;
-     float plume=loose*(.089+.123*rim);
+     float plume=loose*(.072+.082*rim);
      #if FOG == 1
        plume+=.009+.13*g*g; size+=.023*g;
      #endif
-     q+=mistScale*(swirl*plume+randDir*size)*(1.-beam*.47);
+     q+=mistScale*(swirl*plume+randDir*size)*(1.-beam*.78);
      q.y+=plume*(.54+.46*sin(phase+q.x*2.))*.92;
      float current=.5+.5*cos(7.*q.y+3.4*q.x+id+time*.64+2.*sin(3.8*q.z-time*.55));
      float ed=pow(v,3.)*.48+.32*rim+.14*beam;
@@ -131,13 +133,13 @@ window.makeRose=function(T,world,rand){
        hue=mix(vec3(.074,.154,.36),mix(vec3(.34,.66,.93),vec3(1.,.45,.69),pink),.11+.75*v+.13*current);
        hue*=.58+.27*ed+.19*r;
        intensity=(.16+.21*f)*(.72+.28*current)*smoothstep(.36,.81,budSize)*(.46+.54*a);
-       radius=5.8+6.4*r;
+       radius=4.1+5.7*r;intensity*=.53;
        flash=0.;
      #endif
      float blastAngle=id+6.*r;
      q+=vec3(sin(blastAngle)*2.96,3.15+2.4*sin(r*6.),-2.+cos(blastAngle)*3.)*dissolve*dissolve;
      #if FOG == 0
-      intensity*=1.47*(1.+.68*pulse)*(1.-.31*rim)*(.55+.75*loose);
+      intensity*=1.24*(1.+.68*pulse)*(1.+.25*rim)*(.57+.49*loose);
      #endif
    #else
      q=position;
@@ -174,7 +176,7 @@ window.makeRose=function(T,world,rand){
   }`,
   fragmentShader:`varying vec3 hue;varying vec2 flux;
     void main(){vec2 d=abs(2.*gl_PointCoord-1.);float r=dot(d,d);
-     float b=.15*exp(-2.8*r)+.96*exp(-6.2*r);
+     float b=.115*exp(-3.2*r)+1.29*exp(-10.6*r);
      if(flux.y>.5)b=.18*exp(-4.*r)+1.09*exp(-94.*r)+exp(-min(d.x,d.y)*43.)*pow(1.-max(d.x,d.y),2.2);
      gl_FragColor=vec4(hue,flux.x*b);}`
   });
@@ -197,17 +199,34 @@ window.makeRose=function(T,world,rand){
     cam.z-=offsetZ;
     gl_Position=projectionMatrix*cam;info=flow;
    }`,
-   fragmentShader:`uniform float budSize,bloom,fly,time;uniform sampler2D mist;varying vec4 info;
+   fragmentShader:`uniform float budSize,bloom,fly,time,variant,glitter;uniform sampler2D mist;varying vec4 info;
    void main(){
     float v=info.y;
     float fade=smoothstep(.48,.94,budSize)*(1.-smoothstep(.01,.51,fly));
-    float mask=smoothstep(.0,.24,v)*(1.-smoothstep(.92,1.,v)*.77);
-    float n=texture2D(mist,gl_FragCoord.xy/256.).r;
-    float density=.72*mask*fade;
-    if(density<.03||v>.94&&n>density+.19)discard;
-    float light=.53+.2*sin(3.*info.x+info.w)+.27*n;
-    vec3 shade=mix(vec3(.035,.086,.21),vec3(.25,.036,.124),smoothstep(1.,4.5,info.z));
-    gl_FragColor=vec4(shade*light,density);
+    float u=info.x,layer=info.z,id=info.w;
+    float density=.92*smoothstep(.0,.24,v)*fade;
+    if(density<.02)discard;
+    float pink=smoothstep(.83+variant*.79,5.69+variant*.82,layer+.39*sin(id));
+    float light=.5+.5*cos(2.6*u+id+.52*sin(time*.82+id));
+    float vein=u*16.+id+2.2*v+.5*sin(5.*u+3.3*v+id);
+    float n=texture2D(mist,vec2(vein*5.4+id,v*74.+id)/256.).r;
+    float sheen=.13*n+.037*sin(vein+.07*sin(time))+light*.23;
+    float curl=smoothstep(.51,1.,v);
+    float rim=exp(-13.*(1.-v));
+    float lip=exp(-52.*(1.-v));
+    float edge=exp(-17.*(1.-abs(u)))*curl;
+    vec3 deep=mix(vec3(.016,.025,.091),vec3(.118,.014,.066),pink);
+    vec3 ice=mix(vec3(.14,.418,.86),vec3(.97,.436,.731),pink);
+    vec3 pearl=mix(vec3(.62,.863,1.),vec3(1.,.81,.86),pink);
+    vec3 shade=deep+(curl*.45+sheen)*ice*(.3+.7*curl);
+    shade+=pearl*(.31*rim+.54*lip+.23*edge)*(.53+.61*light);
+    // Fine flecks in petal UV space survive when mobile draw ranges shrink.
+    vec2 cell=vec2(u*97.,v*143.)*(1.-.106*layer)+id*94.;
+    vec3 fleck=texture2D(mist,(cell+.5)/256.).rgb;
+    float iceDust=smoothstep(.624,.93,fleck.x)*(.65+.35*sin(time*2.4+6.28*fleck.y));
+    float sparkle=(.11+glitter)*iceDust*(.31+.46*curl+1.57*rim);
+    shade+=pearl*sparkle;
+    gl_FragColor=vec4(shade,density);
    }`
  }));
  depthVeil.renderOrder=2;depthVeil.frustumCulled=false;flower.add(depthVeil);
@@ -235,7 +254,9 @@ window.makeRose=function(T,world,rand){
  for(let base=0;base<veil.attributes.position.count;base+=22*13){
   for(let row=0;row<12;row+=3)for(let col=0;col<21;col+=3){
    const i=base+row*22+col;
-   coarse.push(i,i+3,i+66,i+3,i+69,i+66);
+   if(row===9){
+    coarse.push(i,i+3,i+67,i+3,i+68,i+67,i+3,i+69,i+68,i,i+67,i+66);
+   }else coarse.push(i,i+3,i+66,i+3,i+69,i+66);
   }
  }
  lightVeil.setIndex(coarse);
@@ -252,7 +273,7 @@ window.makeRose=function(T,world,rand){
  }
  const flowers=faces.map(([x,y,z,s,nx,ny,nz,delay,dye,op],i)=>{
     const group=bunch[i],grain=i===0?.825:i<7?.787:.745;
-    const local={...uni,bloom:{value:0},budSize:{value:0},variant:{value:dye},diamScale:{value:grain},offsetZ:{value:s*.117}};
+    const local={...uni,bloom:{value:0},budSize:{value:0},variant:{value:dye},diamScale:{value:grain},offsetZ:{value:s*.049},glitter:{value:0}};
     for(const obj of group.children){
      if(obj.isPoints)obj.geometry=thin(obj.geometry,Math.min(1,pow(s/(.825*grain),2)));
      const m=obj.material;
@@ -327,16 +348,16 @@ window.makeRose=function(T,world,rand){
  }
  foliage.add(makeDust(fol,fol,fv,true));
  const stemStart=new V(),startPose=new T.Quaternion();
- // The rippled mirror is rendered at 45% resolution; use a coarser sampling
- // of the exact same petals, preserving radiance with a wider footprint.
+ // Let reflected points spread into the waves. Cap the main point size
+ // independently so budget reductions never turn stardust into fog.
  for(const {group,local} of flowers){
    const full=local.diamScale.value;
    for(const p of group.children)if(p.isPoints){
      p.onBeforeRender=(renderer,scene,camera)=>{
        const lake=camera.position.y<0;
-       const fraction=lake?Math.max(.015625,budget*.25):budget;
+       const fraction=lake?Math.max(.005,budget*.20):budget;
        p.geometry.setDrawRange(0,Math.ceil(p.geometry.index.count*fraction));
-       local.diamScale.value=full/Math.sqrt(fraction);
+       local.diamScale.value=full*(lake?Math.min(6.,1/Math.sqrt(fraction)):Math.min(1.4,Math.pow(fraction,-.18)));
      }
    }
  }
@@ -357,9 +378,10 @@ window.makeRose=function(T,world,rand){
      const reach=i?sm(10.33+delay,12.82+delay,t):fan;
      const scale=i?sm(10.54+delay,13.22+delay,t):bud;
      group.visible=scale>(budget<.5?.12:.006);if(!group.visible)continue;
-     group.children[2].geometry=budget<.6?lightVeil:veil;
+     group.children[2].geometry=budget<.53&&i>0?lightVeil:veil;
      local.bloom.value=i?op*sm(10.84+delay,13.92+delay,t):.252*bud+.748*a;
      local.budSize.value=scale;
+     local.glitter.value=1-Math.sqrt(budget);
      stemStart.set(0,(i?2.72:2.76)*growth,i?-.083:0);
      group.position.lerpVectors(stemStart,center,reach);
      group.quaternion.copy(startPose).slerp(pose,reach);
