@@ -182,15 +182,15 @@ window.createMeadow = function createMeadow(scene) {
     verts.push(u*(.23+.72*S(v*2.07)),1.85*(v-.5)-.39*u*u*v,.45*u*u+.22*S(5.*v));
     leafUv.push(u,v)
   }
-  for(let i=0;i<154;i++){flakes.push((i*.381966)%1,rand(),rand(),rand());angles.push(rand(),rand(),rand())}
+  for(let i=0;i<263;i++){flakes.push((i*.381966)%1,rand(),rand(),rand());angles.push(rand(),rand(),rand())}
   mesh(garden,geometry(verts,{uv:[2,leafUv]},flowerIndex,{flake:[4,flakes],spin:[3,angles]}),
     `uniform float timeM,arrival;attribute vec4 flake;attribute vec3 spin;varying vec3 v;
     void main(){float t=timeM;float a=spin.x*6.28+t*(.34+spin.z);
-     float s=fract(flake.y+t*(.047+.025*spin.x));
+     float s=fract(flake.y+t*(.057+.041*spin.x));
      float d=2.24+12.*flake.z;
      float az=flake.x*6.283185+.051*t+.048*sin(a);
      vec3 drift=vec3(sin(az)*d+sin(a)*.41,2.2+(.57-s)*d*1.3,-52.-cos(az)*d);
-     vec3 p=position*(.028+spin.y*.062);
+     vec3 p=position*(.033+spin.y*.083);
      p.xz=mat2(cos(a),-sin(a),sin(a),cos(a))*p.xz;
      float f=a*1.58+flake.w*5.;
      p.xy=mat2(cos(f),-sin(f),sin(f),cos(f))*p.xy;
@@ -210,7 +210,7 @@ window.createMeadow = function createMeadow(scene) {
     data.fill(0);
     for(let i=0;i<n;i++){
       const [k,f,d,p]=drift[i],j=i*4,side=i%2===0?1:-1;
-      const enter=smooth(5.57+f,6.61+f,t),exit=smooth(10.21+p,11.81+p*.61,t);
+      const enter=smooth(5.48+f*.71,6.34+f*.79,t),exit=smooth(10.21+p,11.81+p*.61,t);
       const r=t*(.71+.27*p)+k+f*1.1;
       const bank=(.48+.44*f)*C(.85*r);
       let nx=side*(.21+.74*f+.21*S(r*1.61))+.085*S(3.05*r);
@@ -225,7 +225,7 @@ window.createMeadow = function createMeadow(scene) {
         const avoid=smooth(.0,.34,nx)*smooth(.0,.18,ny)*(1-smooth(.48,.78,ny));
         ny+=avoid*.26*pass;
       }
-      const z=depth*(i<3?.65+i*.105:1.01+.34*S(r*.54));
+      const z=depth*(i<3?.55+i*.10:1.01+.34*S(r*.54));
       const ww=height*z*min(wide,1);
       here.set(nx*height*z*wide,ny*height*z,-z).applyMatrix4(camera.matrixWorld);
       data[j]=here.x;data[j+1]=here.y;data[j+2]=here.z;

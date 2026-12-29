@@ -305,3 +305,264 @@ window.dust=function(T,scene,U,rand){
  droplets.frustumCulled=false;droplets.renderOrder=9;scene.add(droplets);
  return t=>{droplets.visible=veil.visible=t<4.44;sails.visible=t<5.98};
 };
+
+// Splash crown in lake coordinates. Each curtain follows the trailing point
+// of entry. Its lip is advected outwards and breaks up into ballistic foam.
+window.surgeFX=function(T,scene,U){
+ const root=new T.Group();scene.add(root);
+ const local={...U,ageBeat:{value:-1},intensity:{value:1},stride:{value:1}};
+ let seed=8485924;
+ const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
+ const add=(g,vert,frag,order,particles=false,emissive=false)=>{
+   const mat=new T.ShaderMaterial({uniforms:local,transparent:true,depthWrite:false,side:T.DoubleSide,
+    blending:emissive?T.AdditiveBlending:T.NormalBlending,vertexShader:vert,fragmentShader:frag});
+   mat.forceSinglePass=true;
+   const m=particles?new T.Points(g,mat):new T.Mesh(g,mat);
+   m.renderOrder=order;m.frustumCulled=false;root.add(m);return m
+ };
+ function seeds(n){
+  const g=new T.BufferGeometry(),a=new Float32Array(n*3),b=new Float32Array(n*3);
+  for(let i=0;i<n*3;i++){a[i]=rnd();b[i]=rnd()}
+  g.setAttribute('position',new T.BufferAttribute(a,3));g.setAttribute('j',new T.BufferAttribute(b,3));return g
+ }
+ const shared=`
+ uniform float act,tick,intensity,stride,ageBeat;
+ uniform vec2 screen;
+ float teeth(float a,float f){
+   return .51+.24*sin(6.*a+f)+.15*sin(17.*a+f*3.)+.105*cos(37.*a-f*4.)
+          +.067*cos(93.*a+f)+.042*sin(164.*a+f*5.);
+ }
+ float curtain(float a,float t,float id){
+   float side=.36+.64*abs(cos(a));
+   float impulse=(2.77+1.64*teeth(a,id+1.2*t)+.44*sin(4.*a))*side;
+   return max(0.,t*(impulse-3.68*t))*(1.-.135*id);
+ }
+ `;
+ const sheet=new T.PlaneGeometry(1,1,360,22);
+ const walls=[];
+ for(let id=0;id<3;id++){
+   const wall=add(sheet,shared+`
+    varying vec4 film;
+    void main(){
+     float id=${id}.0;
+     float a=6.283185*uv.x+id*.71;
+     float dt=act-5.52-.56*id;
+     float t=max(0.,dt-.038*sin(11.*a));
+     float v=uv.y;
+     float rag=teeth(a,t+id);
+     float h=curtain(a,t,id);
+     float r=.53+.28*t+.16*rag+.17*id+v*v*t*(.41+.99*rag)+.076*sin(a*23.+v*8.+id)*v;
+     float x=-.445-id*.29+r*cos(a);
+     float z=.08+.75*r*sin(a)+.08*sin(a*9.+2.*t)*v;
+     vec3 p=vec3(x,h*v*(1.-.13*smoothstep(.83,1.,v))+.003,z);
+     film=vec4(a,v,smoothstep(.0,.096,h)*(1.-smoothstep(.44,1.32,t)),t+id);
+     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+    }`,`
+    varying vec4 film;
+    uniform float intensity;uniform sampler2D tex;
+    void main(){
+      float a=film.x,v=film.y;
+      vec2 p=vec2(a*13.+3.*v,v*6.4-film.w*5.);
+      float n=texture2D(tex,p/256.).r*.47+texture2D(tex,(p*3.6+11.)/256.).g*.28+
+       texture2D(tex,p*.052).b*.16+texture2D(tex,p*.16).r*.09;
+      float lace=smoothstep(.47,.63,n+.082*v);
+      float foam=smoothstep(.85-.25*n,.97,v)+.53*lace;
+      float alpha=film.z*smoothstep(.091+.377*v,.64+.055*v,n)*(1.-smoothstep(.76,1.,v)*.84);
+      vec3 c=mix(vec3(.035,.17,.36),vec3(.30,.75,.98),n+v*.22);
+      c=mix(c,vec3(.97,.93,1.),clamp(.88*foam+.51*pow(n,3.),0.,1.));
+      c+=vec3(.24,.084,.083)*max(cos(a),0.);
+      gl_FragColor=vec4(c,alpha*(.48+.26*foam)*intensity);
+    }`,8+id);
+   walls.push(wall)
+ }
+ const spray=add(seeds(23500),shared+`
+  attribute vec3 j;
+  varying vec4 v;
+  varying vec2 streak;
+  void main(){
+    float a=position.x*6.28318;
+    float p=position.y;
+    float id=floor(3.*position.z);
+    float mist=step(.74,j.z);
+    float fan=.25+.75*abs(cos(a));
+    float dt=act-5.516-.56*id-.14*j.x-.15*p-.035*sin(11.*a);
+    float t=max(0.,dt);
+    float r=.52+.14*id+.2*teeth(a,t+id)+t*(.52+j.y*1.73+.19*mist);
+    float vertical=(2.74+2.69*teeth(a,id+1.17*t)+.61*sin(4.*a)+1.78*p)*fan*(1.-id*.095);
+    float y=t*(vertical-3.67*t);
+    float vx=cos(a)*(.52+1.73*j.y),vy=vertical-7.34*t;
+    vec3 pos=vec3(-.445-.29*id+r*cos(a),y,.18+.78*r*sin(a));
+    float nearDrop=step(.974,j.x);
+    if(nearDrop>.5){
+      pos.x*=.58;pos.z=.37+t*(1.31+2.27*j.z);
+      pos.y+=t*(1.31-.3*t);
+    }
+    vec4 c=viewMatrix*vec4(pos,1.);
+    gl_Position=projectionMatrix*c;
+    float depth=max(.32,-c.z);
+    float size=.009+.022*j.y*j.y+.011*p+mist*.148+.008*nearDrop;
+    gl_PointSize=clamp(screen.y*size*stride/depth,1.,mist>.5?58.:38.);
+    v=vec4(smoothstep(.001,.088,pos.y)*smoothstep(.27,1.12,depth)*smoothstep(.001,.065,t)*
+     (1.-smoothstep(1.09,2.04,t))*intensity,j.y,mist,nearDrop);
+    streak=vec2(atan(vx,vy+.0001),.58+.28*(1.-min(1.,abs(vy)*.26)));
+  }`,`
+  varying vec4 v;
+  varying vec2 streak;
+  void main(){
+    vec2 q=gl_PointCoord*2.-1.;
+    float sx=sin(streak.x),cx=cos(streak.x);
+    vec2 w=vec2(cx*q.x+sx*q.y, cx*q.y-sx*q.x);w.x/=streak.y;
+    float d=dot(w,w);
+    float glint=exp(-21.*dot(q+vec2(.24,.39),q+vec2(.24,.39)));
+    vec3 tint=mix(vec3(.24,.62,.94),vec3(1.,.94,1.),v.y*.8);
+    vec3 col=tint*(.78+.27*q.y)+glint+.45*exp(-8.*abs(d-.65));
+    float alpha=(1.-smoothstep(.44,1.,d))*(.45+.4*v.y);
+    if(v.z>.5){alpha=.132*exp(-4.4*dot(q,q));col=vec3(.60,.79,1.);}
+    gl_FragColor=vec4(col,v.x*alpha);
+  }`,12,true);
+
+ // Water torn from the lip hangs in dense, aerated clouds before falling.
+ const foam=add(seeds(9600),shared+`
+ attribute vec3 j;
+ varying vec3 v;
+ void main(){
+   float id=floor(position.z*3.);
+   float t=max(0.,act-5.52-.56*id-.033*sin(position.x*69.));
+   float a=position.x*6.283185;
+   float v0=.44+.56*sqrt(position.y);
+   float r=.53+.28*t+.16*teeth(a,t+id)+.17*id+v0*v0*t*(.41+.99*teeth(a,t+id));
+   float height=curtain(a,t,id);
+   vec3 p=vec3(-.445-.29*id+cos(a)*r,height*v0,.08+.75*r*sin(a));
+   p+=(j-.5)*(.13+v0*t*.59);
+   vec4 eye=viewMatrix*vec4(p,1.);
+   gl_Position=projectionMatrix*eye;
+   gl_PointSize=clamp((.012+.101*j.z*j.z)*screen.y/max(.48,-eye.z)*stride,1.,45.);
+   v=vec3(j.z,j.x,smoothstep(.0,.19,height)*smoothstep(.0,.09,p.y)*(1.-smoothstep(.68,1.2,t))*intensity);
+ }`,`
+ varying vec3 v;
+ void main(){
+   vec2 q=gl_PointCoord*2.-1.;
+   vec3 col=mix(vec3(.36,.74,.97),vec3(1.,.93,.99),v.y);
+   gl_FragColor=vec4(col,v.z*exp(-dot(q,q)*3.5)*(.86-.58*v.x));
+ }`,11,true);
+ // The breach wave travels across the lake. Later waves open from the core
+ // of the bouquet in camera-facing planes and respond to each audio transient.
+ const rings=add(seeds(11400),shared+`
+ attribute vec3 j;
+ varying vec4 color;
+ void main(){
+   float x=position.x,k=floor(2.99*position.y);
+   float a=6.283185*x;
+   bool heart=ageBeat>=0.;
+   bool water=act<9.8;
+   float age=heart?ageBeat:(water?act-5.51:act-14.82);
+   float u=max(0.,age-(.054*k+.038*j.x)*(heart?.66:1.));
+   float spread=1.-exp(-(heart?5.3:1.51)*u);
+   float haze=.026+.51*pow(j.z,5.);
+   float r=(heart?.79:1.)+spread*(heart?3.22:5.61)+.12*k;
+   r+=.055*sin(6.*a+age)+haze*(j.y-.5)+.16*u*sin(12.*a-k);
+   vec3 p=vec3(cos(a)*r,3.04+r*sin(a),.14+k*.21+.27*r*cos(2.*a+k)+.4*haze);
+   if(water){
+     r=.57+u*(2.27+.46*k)+haze+.08*cos(9.*a);
+     p=vec3(-.49+cos(a)*r,.136+.10*sin(5.*a+k)+haze*(.6+.54*j.x),sin(a)*r);
+   }
+   float alpha=smoothstep(0.,.079,u)*(1.-smoothstep(.16,heart?.59:1.33,u))*(.23+.55*j.x);
+   vec4 eye=viewMatrix*vec4(p,1.);
+   gl_Position=projectionMatrix*eye;
+   gl_PointSize=clamp(screen.y*(.012+.023*position.z+.13*step(.974,j.z))/max(1.,-eye.z),1.,41.);
+   vec3 ice=mix(vec3(.31,.69,1.),vec3(.98,.65,.92),position.z);
+   vec3 gold=mix(vec3(1.,.29,.39),vec3(1.,.88,.56),j.z);
+   color=vec4(water||k>1.5?ice:gold,alpha*intensity*(1.-.45*j.z)*smoothstep(.5,2.,-eye.z));
+ }`,`
+ varying vec4 color;
+ void main(){
+   vec2 q=gl_PointCoord*2.-1.;
+   gl_FragColor=vec4(color.rgb,exp(-6.6*dot(q,q))*color.a);
+ }`,13,true,true);
+ // Continuous helical streams feed the underside of the bud. Flow follows
+ // the moving central flower while the outside spirals open into branches.
+ const fountains=add(seeds(14500),shared+`
+ attribute vec3 j;varying vec4 color;
+ void main(){
+   float lane=floor(position.y*5.);
+   float u=fract(position.x-.34*position.z+.49*act);
+   float fan=smoothstep(11.64,13.77,act);
+   float t=smoothstep(10.4,11.87,act);
+   float y=.07+u*t*(2.65+.24*fan);
+   float m=sin(u*3.1415926);
+   float theta=u*8.4+lane*1.2566-act*2.52+(.21+.21*fan)*sin(u*10.+lane+tick);
+   float spray=.016+.21*pow(j.z,3.)+.086*fan;
+   float r=.025+.38*pow(1.-u,5.)+m*(.27+.095*lane)+u*(.048+fan*.94);
+   r+=spray*(j.x-.5);
+   vec3 p=vec3(r*cos(theta)-.16*u*(1.-fan),y,r*sin(theta)+.48*u*u);
+   p+=spray*(j-.5);
+   vec4 eye=viewMatrix*vec4(p,1.);
+   gl_Position=projectionMatrix*eye;
+   float flare=step(.991,j.x);
+   gl_PointSize=clamp(screen.y*(.012+.018*position.z+.093*flare)/max(.9,-eye.z)*stride,1.,32.);
+   vec3 tint=mix(vec3(.20,.66,1.),vec3(1.,.58,.29),step(2.5,lane));
+   tint=mix(tint,vec3(1.,.34,.77),u*u);
+   color=vec4(tint,(.20+.61*j.y+.38*flare)*intensity*smoothstep(10.53,11.48,act)*
+      (1.-smoothstep(12.18,13.78,act))*(1.-smoothstep(.79,1.,u)*.62));
+ }`,`
+ varying vec4 color;
+ void main(){
+   vec2 q=gl_PointCoord*2.-1.;
+   gl_FragColor=vec4(color.rgb,color.a*exp(-8.8*dot(q,q)));
+ }`,5,true,true);
+ // Curled rose petals travel up with the spiral and float out through it.
+ const pg=new T.InstancedBufferGeometry(),leaf=new T.PlaneGeometry(2,2,7,6);
+ pg.setIndex(leaf.index);pg.setAttribute('position',leaf.attributes.position);
+ const wind=new Float32Array(186*4);
+ for(let i=0;i<wind.length;i++)wind[i]=rnd();
+ pg.setAttribute('wind',new T.InstancedBufferAttribute(wind,4));pg.instanceCount=wind.length/4;
+ const petals=add(pg,shared+`
+ attribute vec4 wind;varying vec4 lut;varying vec2 face;
+ vec2 turn(vec2 p,float a){float s=sin(a),c=cos(a);return vec2(c*p.x-s*p.y,s*p.x+c*p.y);}
+ void main(){
+   float z=wind.z;
+   float u=act-10.24-wind.x*1.32;
+   float open=smoothstep(.02,1.44,u);
+   float snap=max(.0,act-14.73-.51*wind.y);
+   float outwards=1.-exp(-1.71*snap);
+   float a=wind.y*6.28318-.82*tick+.8*open;
+   float r=.33+open*(.8+1.64*z)+outwards*(.22+2.77*wind.x);
+   float y=3.14+(wind.w-.55)*4.72-.27*u+.69*sin(2.*a)+outwards*(2.98*wind.y+.37)-.121*snap*snap;
+   vec3 center=vec3(r*cos(a),max(.03,y),r*sin(a));
+   vec3 p=position;face=p.xy;
+   p.x*=.63*sqrt(max(.025,1.-.865*p.y*p.y))*(1.+.39*p.y);
+   p.z+=.58*p.x*p.x-.21*p.y*p.y-.23*p.y+.15*p.x;
+   p.y+=.125*abs(p.x)+.053*sin(4.*p.x+wind.z*3.);
+   p.xz=turn(p.xz,tick*(1.6+wind.z)+wind.w*17.);
+   p.xy=turn(p.xy,wind.w*5.+tick*(.91+.44*z));
+   p.yz=turn(p.yz,a*2.1);
+   float size=(.024+.069*z*z)*open*(1.+.32*outwards);
+   vec4 eye=viewMatrix*vec4(center+p*size,1.);
+   gl_Position=projectionMatrix*eye;
+   lut=vec4(wind.x,p.z+.45,wind.y,smoothstep(.42,1.64,-eye.z)*smoothstep(.18,.89,u)*
+       (1.-smoothstep(2.,5.7,snap))*smoothstep(.05,.72,y));
+ }`,`
+ varying vec4 lut;varying vec2 face;
+ void main(){
+   float rim=smoothstep(.78,1.,max(abs(face.x),abs(face.y)));
+   vec3 shade=mix(vec3(.49,.044,.17),vec3(1.,.52,.61),lut.x);
+   if(lut.x<.26)shade=vec3(.34,.59,.94);
+   vec3 col=shade*(.65+.52*lut.y+.21*face.y)+rim*.32*vec3(1.,.79,.72);
+   gl_FragColor=vec4(col,lut.w*.91);
+ }`,12);
+ return function update(t,h,age,quality,quiet){
+  local.ageBeat.value=age;local.intensity.value=quiet?.62:1;
+  const full=t<.001,wet=t>=5.505&&t<9.52;
+  for(const m of walls)m.visible=wet||full;
+  foam.visible=spray.visible=wet||full;
+  fountains.visible=full||h<0&&t>10.51&&t<13.8;
+  rings.visible=full||h<0&&(age>=0||t>5.51&&t<7.1||t>14.82&&t<16.43);
+  petals.visible=full||h<0&&t>10.24&&t<21.02;
+  const q=quality<.27?.56:quality<.69?.82:1;
+  local.stride.value=Math.min(1.38,1/Math.sqrt(q));
+  spray.geometry.setDrawRange(0,Math.floor(q*23500));
+  foam.geometry.setDrawRange(0,Math.floor(q*9600));
+  fountains.geometry.setDrawRange(0,Math.floor(q*14500));
+  rings.geometry.setDrawRange(0,Math.floor(q*11400));
+ }
+};

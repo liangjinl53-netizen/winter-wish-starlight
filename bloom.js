@@ -68,7 +68,8 @@ window.makeRose=function(T,world,rand){
  vec3 openPetal(vec3 folded, vec3 full,float layer,float seed,float v,float a){
    vec3 q=mix(folded,full,a);
    float breath=sin(time*1.07+seed);
-   q.xz*=1.+.024*breath*a+.037*pulse;
+   q.xz*=1.+.024*breath*a+.061*pulse+.128*sin(a*3.14159)*v*v;
+   q.y+=.11*v*v*sin(a*3.14159)*cos(seed+v*2.16);
    q.y+=.024*a*sin(q.x*3.+time*1.26+seed)*v*v;
    return q;
  }
@@ -357,16 +358,16 @@ window.makeRose=function(T,world,rand){
        const lake=camera.position.y<0;
        const fraction=lake?Math.max(.005,budget*.20):budget;
        p.geometry.setDrawRange(0,Math.ceil(p.geometry.index.count*fraction));
-       local.diamScale.value=full*(lake?Math.min(6.,1/Math.sqrt(fraction)):Math.min(1.4,Math.pow(fraction,-.18)));
+       local.diamScale.value=full*(.37+.63*local.budSize.value)*(lake?Math.min(6.,1/Math.sqrt(fraction)):Math.min(1.4,Math.pow(fraction,-.18)));
      }
    }
  }
  return {rose,flower,faces,update(t,h,clock,turn,dip,beat,density,quality=1){
    budget=quality;
-   const growth=sm(5.53,8.68,t),bud=sm(7.59,9.76,t),a=sm(9.99,13.54,t),fly=h<0?0:sm(0,2.35,h);
+   const growth=sm(10.04,11.81,t),bud=sm(10.47,12.26,t),a=sm(11.22,14.18,t),fly=h<0?0:sm(0,2.35,h);
    rose.visible=growth>0&&fly<1;if(!rose.visible)return;
-   const phase=sm(10.35,14.74,t),fan=sm(10.41,13.22,t);
-   rose.rotation.y=turn*.74+.257*sin((clock-14)*.5)*phase;
+   const phase=sm(11.35,14.74,t),fan=sm(11.14,14.46,t);
+   rose.rotation.y=-.83*(1-fan)+turn*.74+.257*sin((clock-14)*.5)*phase;
    rose.rotation.z=.025*sin(clock*.59)*phase;
    foliage.scale.set(.56+.44*fan,growth,.53+.47*fan);uni.bloom.value=fan;
    foliage.position.z=-.08*(1-fan);
@@ -375,19 +376,23 @@ window.makeRose=function(T,world,rand){
    startPose.setFromAxisAngle(new V(1,0,0),.71+.41*a);
    for(let i=0;i<flowers.length;i++){
      const {group,pose,center,s,delay,local,op}=flowers[i];
-     const reach=i?sm(10.33+delay,12.82+delay,t):fan;
-     const scale=i?sm(10.54+delay,13.22+delay,t):bud;
-     group.visible=scale>(budget<.5?.12:.006);if(!group.visible)continue;
+     const reach=i?sm(10.92+delay*.92,13.22+delay*1.12,t):fan;
+     const scale=i?sm(11.13+delay*.97,13.66+delay*.96,t):bud;
+     group.visible=scale>.028;if(!group.visible)continue;
      group.children[2].geometry=budget<.53&&i>0?lightVeil:veil;
-     local.bloom.value=i?op*sm(10.84+delay,13.92+delay,t):.252*bud+.748*a;
+     local.bloom.value=i?op*sm(11.66+delay*.93,14.64+delay*.45,t):.204*bud+.796*a;
      local.budSize.value=scale;
      local.glitter.value=1-Math.sqrt(budget);
      stemStart.set(0,(i?2.72:2.76)*growth,i?-.083:0);
      group.position.lerpVectors(stemStart,center,reach);
+     const arc=Math.sin(Math.PI*reach);
+     group.position.y+=arc*(i?.235:.096);
+     group.position.z+=arc*(i?-.24:.42);
+     group.position.x+=arc*(i?.136*Math.cos(i*2.39):.23);
      group.quaternion.copy(startPose).slerp(pose,reach);
      group.rotateX(.041*sin(clock*.85+i)+dip*.78);
      group.rotateY(i*2.79+.16*sin(clock*.38+i)+turn*.29);
-     group.scale.setScalar((i?s:s+.111*(1-reach))*scale*(1+.012*sin(clock*1.3+i)+beat*.058));
+     group.scale.setScalar((i?s:s+.111*(1-reach))*scale*(1+.012*sin(clock*1.3+i)+beat*.088+.066*arc));
    }
  }};
 };

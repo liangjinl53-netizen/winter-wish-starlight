@@ -10,7 +10,7 @@ window.cinema=function(canvas){
  const rose=makeRose(T,scene,rand);
  const hemi=new T.HemisphereLight(0xfff2ce,0xe1cfff,1.8),light=new T.DirectionalLight(0xffdbbc,2.1);
  light.position.set(-1.5,3,2);scene.add(light,hemi);
- const splash=dust(T,scene,U,rand);
+ const splash=dust(T,scene,U,rand),fx=surgeFX(T,scene,U);
  const meadow=createMeadow(scene),whale=starWhale(T,scene,U,rose.faces);
  const valley=roseValley(),pan=valley.webgl(T,scene);
  const target=new V(),dv=new V(),down=new V(0,0,0);
@@ -23,7 +23,7 @@ window.cinema=function(canvas){
    renderer.setSize(sw,sh,false);rt.setSize(Math.floor(sw*mirrorScale),Math.floor(sh*mirrorScale));
    mirrorFrame=0;camera.aspect=width/height; mirror.aspect=camera.aspect;
  }
- function render(t,h,clock,yaw,dip,beat,quiet=false){
+ function render(t,h,clock,yaw,dip,beat,quiet=false,heartAge=-1){
    if(width!==innerWidth||height!==innerHeight)size();
    const aspect=width/height,portrait=aspect<.88,
    impact=sm(2.78,3.8,t),reveal=sm(5.85,9.63,t),pull=1-pow(1-sm(10.45,14.66,t),2.2),
@@ -34,7 +34,7 @@ window.cinema=function(canvas){
    const center=2.02,coverD=.794/(ratio*min(.33,aspect*.581));
    // The camera follows only part of the fall, leaving the impact in view.
    const fall=clamp(t/3),dropY=center*(1-.13*fall-.87*fall*fall)+.031*sin(clock*2.2)*(1-fall);
-   splash(t);
+   splash(t);fx(t,h,heartAge,budget,quiet);
    const dropSize=mix(.235,.095,sm(.25,2.91,t))*(1-sm(2.925,3.045,t));
    env.drop.visible=dropSize>.0001;env.drop.scale.set(dropSize,dropSize*(1+.275*sm(.85,2.73,t)+.016*sin(clock*3.9)),dropSize);env.drop.position.set(0,dropY,0);
    U.tear.value.copy(env.drop.position);U.act.value=t;U.secret.value=h;U.tick.value=clock;U.power.value=beat;
@@ -42,10 +42,8 @@ window.cinema=function(canvas){
    const sample=budget<.35&&t>10.31?max(.029,budget*.54):budget;
    if(t>16.52||h>=0)valley.prepare();
    whale(t,aspect,budget,quiet);
-   // Let the flukes disintegrate before the stems emerge. Catch up only
-   // in the final 3.5 seconds, with the outer blooms on the last downbeat.
-   const bloomT=t>=15.25?t:5.5+9.75*clamp((t-11.42)/3.83);
-   rose.update(bloomT,h,clock,yaw*.48+life*.29,dip,beat,min(sh,sw*1.49)/820,sample);
+   // The stem rises through the dissolving flukes on the same continuous clock.
+   rose.update(t,h,clock,yaw*.48+life*.29,dip,beat,min(sh,sw*1.49)/820,sample);
    let a=-.085*sin(PI*fall)+.077*sm(1.,3.,t);
    a+=.246*sm(2.95,4.8,t)-.642*sm(4.88,7.38,t)+.319*sm(7.38,9.93,t);
    if(t>10.)a=drift*flow-yaw*.41+sin((t-10.)*1.14)*.115*(1-flow);
@@ -56,7 +54,7 @@ window.cinema=function(canvas){
    zoom=mix(zoom,5.43,sm(3.94,5.65,t));
    zoom=mix(zoom,2.76,sm(5.87,9.67,t));
    zoom+=.41*sm(9.6,10.33,t);
-   let heroDist=dist*(1+.024*life-.045*beat);
+   let heroDist=dist*(1+.024*life-.072*beat);
    zoom=mix(zoom,heroDist,pull);
    zoom*=1+.027*slow*sm(13.64,14.92,t)*(1-sm(14.92,15.28,t))-.031*slow*sm(15.0,15.31,t)*(1-sm(15.31,16.44,t));
    let look=mix(dropY-.49+.91*fall,.37,sm(2.57,3.07,t));
@@ -68,15 +66,30 @@ window.cinema=function(canvas){
    lift=mix(lift,3.005+.142*life,pull);
    const track=sm(3.79,5.55,t)*(1-sm(10.92,14.61,t));
    const tall=1-sm(.53,1.42,aspect),whaleSize=1.46+.36*(1-tall);
-   const rush=sm(5.26,7.14,t)*(1-sm(7.15,8.66,t));
+   const rush=sm(5.59,6.79,t)*(1-sm(7.02,8.32,t));
    const perch=max((2.14-.34*tall)/(ratio*aspect),(1.81+.77*tall)/ratio)*whaleSize;
    const breach=sm(5.39,9.28,t);
    const liftArc=1-pow(1-sm(5.42,9.34,t),2.1);
    a=mix(a,slow*(.18-.34*sm(5.35,9.96,t)),track);
-   zoom=mix(zoom,perch*(.68+.32*sm(6.69,8.75,t)+.26*sm(9.58,11.93,t)-(.02+.06*tall)*rush*slow),track);
-   const apex=1.63+1.05*tall;
+   zoom=mix(zoom,perch*(.475+.221*sm(7.18,8.95,t)+.221*sm(8.97,10.33,t)+.095*sm(10.29,11.18,t)-.147*rush*slow*tall-.032*rush*slow),track);
+   // Hold the fullest profile at the summit before the flukes scatter.
+   zoom*=1.-(.106-.042*tall)*sm(8.18,9.57,t)*(1-sm(9.72,10.97,t));
+   const tableau=sm(8.97,9.71,t)*(1-sm(9.81,10.63,t));
+   zoom*=1.+(.035+.099*tall)*tableau;
+   const apex=1.78+1.05*tall;
    look=mix(look,whaleSize*mix(.26,apex,liftArc)-(apex*whaleSize-2)*sm(10.,12.7,t),track);
    lift=mix(lift,whaleSize*(.24+.60*breach+.58*sm(10.,12.55,t)),track);
+   // Stay under the chin for scale, then ease past the first rose into the fan.
+   const crest=sm(5.6,6.91,t)*(1-sm(7.1,9.46,t));
+   const eye=sm(5.37,6.47,t)*(1-sm(6.72,7.81,t));
+   const close=sm(10.39,12.18,t)*(1-sm(12.28,14.93,t));
+   const burst=sm(5.51,5.7,t)*(1-sm(5.7,6.33,t));
+   const pass=sm(6.02,6.87,t)*(1-sm(6.93,7.73,t));
+   look+=pass*(1.14+.58*tall)+crest*(.85+.08*tall)+.13*burst-.33*eye;
+   look-=.10*tableau;
+   look=mix(look,2.77+.31*sm(11.76,12.93,t),close);
+   lift=mix(lift,2.62,close);
+   zoom=mix(zoom,portrait?5.31:4.46,close);
    if(h>=0){
     const open=sm(0.,2.,h),ahead=sm(1.65,9.63,h);
     look=mix(look,3.41,open);lift=mix(lift,3.5,open);a*=1.-open;
@@ -92,7 +105,7 @@ window.cinema=function(canvas){
      target.set(x+8*sin(turn),y+.17*gaze+Math.tan(dip)*8.*gaze,z-8*cos(turn));
     }
    }
-   if(h<=1.65){camera.position.set(zoom*sin(a),lift,zoom*cos(a));target.set(0,look,0);}
+   if(h<=1.65){camera.position.set(zoom*sin(a),lift,zoom*cos(a));target.set(-1.09*eye-.23*pass+.16*crest+.20*tall*sm(7.53,8.94,t)*(1-sm(9.26,10.61,t))-.16*sm(8.6,9.49,t)*(1-sm(9.62,10.4,t)),look,0);}
    camera.fov=fov;camera.updateProjectionMatrix();camera.lookAt(target);camera.updateMatrixWorld();
    meadow(h,clock,camera,t);
    pan(h,clock,yaw,dip,aspect);

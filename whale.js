@@ -31,7 +31,7 @@ window.starWhale=function(T,scene,U,faces){
   }
  }
  function trunk(u,v){
-   let a=v*TAU,rt=value(u,1),rz=value(u,2),y=cos(a),z=sin(a);
+   let a=v*TAU,rt=1.206*value(u,1),rz=1.195*value(u,2),y=cos(a),z=sin(a);
    const chin=ease(.0,.018,u)*(1-ease(.15,.33,u));
    const rise=.016*chin*max(0,cos(24*a+u*60))**8*max(0,cos(199*u))**6;
    return [2.12-4.02*u,value(u,3)+y*(rt+rise)*(1-.16*y*chin),z*(rz+rise),u]
@@ -44,7 +44,7 @@ window.starWhale=function(T,scene,U,faces){
     const width=(.163+.064*sin(u*PI*1.35))*pow(max(.001,1-u**2.75),.66);
     const lead=width*cos(theta)+max(0,cos(theta))*(.013*sin(57*u)+.005*sin(103*u))*sin(PI*u);
     return [.84-1.06*u-.21*u*u+lead,-.064-.67*u+.15*sin(PI*u)+.045*sin(theta)*(1-u)+lead*.27,
-     side*(.328+1.09*u-.24*u*u+.087*sin(PI*u)+lead*.42),.324+.032*u]
+     side*(.297+1.27*u-.24*u*u+.087*sin(PI*u)+lead*.42),.324+.032*u]
   });
   // The notch between the lobes is an actual cut in the outline.
   patch(56,16,2,(u,v)=>{
@@ -58,7 +58,7 @@ window.starWhale=function(T,scene,U,faces){
  patch(22,12,3,(u,v)=>[-.544-.28*u+(.269-.264*u)*cos(v*TAU),.24+.21*u-.02*sin(PI*u),.047*sin(v*TAU)*(1-u),.655]);
  for(const side of [1,-1]){
   let p=trunk(.219,side>0?.266:.734);
-  patch(12,14,4,(u,v)=>[p[0]+.019*cos(v*TAU)*sin(u*PI),p[1]+.013*cos(u*PI),p[2]+side*(.004+.015*sin(v*TAU)*sin(u*PI)),.219])
+  patch(18,30,4,(u,v)=>[p[0]+.024*cos(v*TAU)*sin(u*PI),p[1]+.017*cos(u*PI),p[2]+side*(.004+.019*sin(v*TAU)*sin(u*PI)),.219])
  }
  const geo=new T.BufferGeometry();
  const attr=(g,name,a,k)=>g.setAttribute(name,new T.Float32BufferAttribute(a,k));
@@ -145,7 +145,7 @@ window.starWhale=function(T,scene,U,faces){
    float stardust=pow(.5+.5*cos(11.*a-14.*u+.83*sin(3.*a+mist)+.33*grain),7.);
    float cloud=exp(-11.*abs(cos(a+1.38*u+.065*mist)-.26));
    if(kind<.5){
-    base+=mix(vec3(.14,.3,.57),vec3(.98,.47,.39),.5+.5*sin(u*17.+a*4.))*(stardust*grain*.32+cloud*mist*.52);
+    base+=mix(vec3(.08,.51,.9),vec3(1.,.37,.49),.5+.5*sin(u*17.+a*4.))*(stardust*grain*.49+cloud*mist*.61);
     base+=rim*.12*exp(-abs(cos(a)+.03)*14.);
    }else if(kind<2.5){
     base+=pow(.5+.5*sin(54.*cos(a)+sc*3.),8.)*(.08+.16*sc)*rim;
@@ -163,7 +163,7 @@ window.starWhale=function(T,scene,U,faces){
    if(kind>3.5){
     // Onyx cornea with an amber iris, reflected skylight and a catchlight.
     float pupil=1.-smoothstep(.63,.82,abs(dot(N,V)));
-    base=vec3(.004,.019,.039)+vec3(.97,.52,.14)*pupil*(1.-edge)*.76;
+    base=vec3(.004,.019,.039)+vec3(1.,.55,.16)*pupil*(1.-edge)*.76;
     base+=vec3(.72,.86,1.)*pow(max(0.,dot(R,moon)),6.)*1.5+vec3(.2,.47,.79)*edge;
    }
    base+=.27*vec3(.97,.5,.76)*exp(-abs(w.y)*4.);
@@ -227,29 +227,32 @@ window.starWhale=function(T,scene,U,faces){
      float lift=smoothstep(-.23,.55,life);
      float lane=goal.w;
      float rank=(lane-6.)/6.;
-     float delay=.16*sin(lane*4.34)+1.14*grain.y+.135*grain.z;
-     float free=smoothstep(-.07,1.29,life);
-     float stepper=clamp((t-10.58-delay)/3.22,0.,1.);
+     float delay=.16*sin(lane*4.34)+.68*grain.y+.135*grain.z;
+     float free=smoothstep(-.07,.93,life);
+     float stepper=clamp((t-10.04-delay)/3.14,0.,1.);
      float trail=sin(3.14159*stepper);
      vec3 scatter=vec3(cos(phase),grain.z-.3,sin(phase))*(.18+grain.w*.59);
      float phi=rank*1.45+1.41*stepper;
-     float spread=1.24+.36*trail;
+     float spread=1.28-.58*trail;
      float y=mix(3.95+.68*sin(lane*5.7),.2+.12*sin(lane),trail);
      vec3 rain=vec3(rank*spread+.27*sin(lane*2.72+stepper*3.),max(.21,y),.57*cos(lane*1.3)+.78*sin(phi));
-     float rise=smoothstep(.46,1.,stepper);
+     float rise=smoothstep(.44,.99,stepper);
      rain.y+=rise*.16;
-     rain=mix(rain,goal.xyz,rise);
-     float wide=.024+.063*grain.z+.28*pow(grain.w,10.);
+     float arc=phase*.12+stepper*10.+lane*2.4;
+     vec3 ribbon=vec3(cos(arc),.6*sin(arc),sin(arc));
+     rain=mix(rain,goal.xyz,rise)+ribbon*(.49*trail+.29*rise);
+     rain.y+=.82*rise*(1.-rise);
+     float wide=.033+.092*grain.z+.28*pow(grain.w,10.);
      rain+=vec3(cos(phase),sin(phase),2.*grain.z-1.)*wide;
      w=mix(w+lift*scatter,rain,free);
      float twirl=sin(3.14159*free);
      w.y+=twirl*(.63+.43*amp);
      w.x+=twirl*(.69*rank+.15*cos(4.*phase));
-     float fade=1.-smoothstep(13.04,14.98,t-.22*grain.x);
+     float fade=1.-smoothstep(.81,1.,stepper);
      vec3 color=mix(vec3(.28,.68,1.),vec3(1.,.36,.59),.5+.5*cos(2.3*lane));
      if(mod(lane,3.)<.8)color=vec3(1.,.71,.31);
      hue=mix(hue,color,lift);
-     br*=1.+.62*twirl-.42*free;
+     br*=1.+.62*twirl-.56*free;
      sz*=1.+.57*free;
      br*=step(.0,w.y)*fade*(1.-.56*smoothstep(.98,1.,grain.z));
      if(stars>.5)br*=1.9;
@@ -328,9 +331,9 @@ window.starWhale=function(T,scene,U,faces){
  // Two bands of stardust orbit the animated spine. Depth testing hides the
  // far side of each spiral. Off-axis particles disperse into a softer halo.
  const threads=[],seams=[];
- for(let i=0;i<32300;i++){
+ for(let i=0;i<55100;i++){
    threads.push(random(),random(),random());
-   seams.push(0,i%3,0,random())
+   seams.push(0,i%5,0,random())
  }
  const veilGeo=new T.BufferGeometry();attr(veilGeo,'position',threads,3);attr(veilGeo,'code',seams,4);
  const mantle=new T.Points(veilGeo,new T.ShaderMaterial({
@@ -344,13 +347,13 @@ window.starWhale=function(T,scene,U,faces){
     float phase=position.z*6.283,grain=position.y;
     float f=smoothstep(.0,.12,u)*(1.-smoothstep(.86,1.,u));
     float peel=smoothstep(9.8,11.26,t+.37*u);
-    float twist=u*12.8-1.31*t+.43*sin(5.*u+1.4)+.45;
-    float a=twist+k*.21+step(1.5,k)*2.51;
+    float twist=u*14.61-1.65*t+.43*sin(5.*u+1.4)+.45;
+    float a=twist+k*.165+step(1.5,k)*2.51+step(2.5,k)*(3.8*u-.83*t);
     float locus=pow(grain,4.);
     float core=1.-smoothstep(.23,.40,grain);
-    float envelope=.005+.11*grain*grain+.52*locus;
+    float envelope=.009+.17*grain*grain+.57*locus;
     float theta=a+.061*cos(u*15.+t+k*2.1)+sin(phase)*envelope;
-    float r=.39+.48*pow(max(0.,sin(3.14*u)),.6)+.14*sin(u*6.8-1.)+.07*k+.073*cos(18.*u+k+1.4*t);
+    float r=.32+.49*pow(max(0.,sin(3.14*u)),.6)+.14*sin(u*6.8-1.)+.07*k+.073*cos(18.*u+k+1.4*t);
     r+=envelope*cos(phase)*(.14+grain)+.23*locus+.84*peel;
     float spine=clamp(u*1.28-.087,0.,1.);
     vec3 m=vec3(2.55-5.24*u,r*sin(theta),r*cos(theta));
@@ -358,17 +361,18 @@ window.starWhale=function(T,scene,U,faces){
     q.y+=peel*(1.41*grain-.85);
     float glare=pow(.5+.5*sin(phase+tick*(1.6+2.*s)),4.);
     float live=smoothstep(5.47,6.22,t)*(1.-smoothstep(10.18,11.66,t+.41*u));
-    float sh=step(.996,s),halo=step(.95,grain);
+    float sh=step(.993,s),halo=step(.95,grain);
     float size=(1.47+s*2.35+sh*(12.+18.*glare)+halo*13.+core*.3);
     float eddy=pow(.5+.5*cos(6.283*(u*2.+.46*t-k*.23)),3.);
     float light=live*f*smoothstep(.01,.25,q.y)*(.26+.57*glare+.43*eddy);
-    light*=mix(.69,.12,halo)*(1.-.30*grain)*(1.+sh*3.);
+    light*=mix(.94,.135,halo)*(1.-.30*grain)*(1.+sh*3.);
     light*=mix(1.,(.51+.6*eddy)*(.79+.32*sin(27.*u+tick*3.)),core);
-    light*=.25+.75*smoothstep(.17,.33,u);
-    light*=mix(1.,.51,smoothstep(1.1,1.8,screen.x/screen.y));
+    light*=.40+.6*smoothstep(.17,.33,u);
+    light*=mix(1.,.72,smoothstep(1.1,1.8,screen.x/screen.y));
     hue=mix(vec3(1.,.26,.19),vec3(1.,.81,.43),s);
     if(k>.5)hue=mix(vec3(.29,.56,1.),vec3(.43,1.,1.),s);
     if(k>1.5)hue=mix(vec3(.66,.25,1.),vec3(1.,.69,.86),s);
+    if(k>2.5)hue=mix(vec3(.2,.63,1.),vec3(.81,1.,1.),s);
     vec4 cam=viewMatrix*vec4(q,1.);
     gl_Position=projectionMatrix*cam;
     gl_PointSize=clamp(size*min(screen.x*1.36,screen.y)/745.*7.3/max(3.,-cam.z)*thin,1.,62.);
@@ -415,9 +419,9 @@ window.starWhale=function(T,scene,U,faces){
    let q=(t-5.53)/4.34;
    // A rising arc ending in a slow roll; the flukes clear the surface last.
    let arc=1-(1-min(1,max(0,q)))**2;
-   let pitch=1.14-(.87-.61*tall)*ease(5.53,9.24,t)-(.11+.27*tall)*ease(9.1,11.6,t);
+   let pitch=1.14-(.91-.79*tall)*ease(5.53,9.24,t)-.072*tall*ease(9.28,10.64,t)-(.11+.27*tall)*ease(9.1,11.6,t);
    let y=-1.875+(4.17+1.08*tall)*arc-.37*ease(9.43,11.49,t);
-   let x=-1.23+(1.45+.11*tall)*arc+.06*ease(7.63,10.85,t);
+   let x=-1.23+(1.27+.13*tall)*arc+.06*ease(7.63,10.85,t);
    uniform.whaleScale.value=size;
    uniform.whalePose.value.set(x*size,y*size,size*(.6*sin(4.64*q)-.02),pitch);
    uniform.quiet.value=quiet?.38:1;

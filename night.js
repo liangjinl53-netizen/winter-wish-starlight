@@ -125,8 +125,20 @@ let s=new T.Points(g,new T.ShaderMaterial({uniforms:U,transparent:true,depthWrit
  float z=mix(exp(-d*3.3),.24*exp(-4.*d)+1.25*exp(-90.*d)+1.2*star,glint);
  gl_FragColor=vec4(hue,z);}`}));
 s.frustumCulled=false;s.renderOrder=-10;scene.add(s);
-const water=new T.Mesh(new T.PlaneGeometry(400,400),new T.ShaderMaterial({uniforms:U,transparent:true,
- vertexShader:`varying vec3 wp;void main(){vec4 p=modelMatrix*vec4(position,1.);wp=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`,
+const water=new T.Mesh(new T.PlaneGeometry(400,400,134,134),new T.ShaderMaterial({uniforms:U,transparent:true,
+ vertexShader:`uniform float act; varying vec3 wp;
+ void main(){
+   vec3 pos=position;
+   // Reserve vertices for wave crests in the first few metres.
+   pos.xy*=.024+.976*pow(abs(pos.xy/200.),vec2(1.21));
+   float age=act-5.53;
+   float r=length(pos.xy+vec2(.52,.07));
+   float swell=smoothstep(-.79,-.018,age)*(1.-smoothstep(0.,.49,age));
+   float pike=r-.68-2.41*max(age,0.);
+   pos.z+=.176*swell*exp(-1.1*r*r);
+   pos.z+=smoothstep(-.11,.089,age)*(1.-smoothstep(.27,2.46,age))*(.129*exp(-3.7*pike*pike)+.039*sin(14.*pike)*exp(-.91*abs(pike)));
+   vec4 p=modelMatrix*vec4(pos,1.);wp=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;
+ }`,
  fragmentShader:nlib+`uniform vec2 screen;uniform sampler2D mirror;varying vec3 wp;
  void main(){
  vec2 p=wp.xz;float r=length(p);float d=distance(wp,cameraPosition);
@@ -152,6 +164,9 @@ const water=new T.Mesh(new T.PlaneGeometry(400,400),new T.ShaderMaterial({unifor
  vec3 tidal=mix(vec3(.28,.64,1.),vec3(1.,.52,.57),.5+.5*cos(1.8*r+1.4*rip));
  c+=tidal*(ring+.13)*rush*(.88+.83*rip);
  c+=mix(vec3(.36,.74,1.),vec3(1.,.46,.29),smoothstep(.2,1.3,breach))*crash*(.2+pow(.5+.5*cos(15.*bow+2.*rip),9.));
+ float whitening=smoothstep(.035,.29,breach)*(1.-smoothstep(1.3,3.1,breach));
+ float froth=length(p+vec2(.63,-.03))-.69-1.37*max(breach,0.)+.41*rip;
+ c+=mix(vec3(.18,.55,.83),vec3(.84,.88,1.),rip+.5)*whitening*(.29+smoothstep(.09,.24,rip+chop))*(exp(-abs(froth)*2.5)+.4*exp(-abs(froth+1.5)*3.6));
  float wake=pow(.5+.5*cos(r*11.-tick*2.7+1.43*rip),22.)*exp(-r*.78);
  c+=vec3(.91,.43,.275)*wake*(.9+rip)*(.035+.35*smoothstep(2.98,3.47,act)+.58*pulse+.5*power);
  float mist=exp(-sq(.9*p.x)-sq(.46*p.y))*.21;
